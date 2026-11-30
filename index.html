@@ -1,0 +1,1371 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Are You Human? / 人类验证</title>
+<meta name="description" content="Verify you are human to continue. 请验证你是人类以继续。">
+<meta name="theme-color" content="#0B0B0B">
+<meta property="og:title" content="Are You Human? / 人类验证">
+<meta property="og:description" content="Verify you are human to continue. 请验证你是人类以继续。">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230B0B0B'/%3E%3Crect x='14' y='14' width='36' height='36' rx='6' fill='none' stroke='%23FFFFFF' stroke-width='4'/%3E%3Cpath d='M24 24L40 40M40 24L24 40' stroke='%23E53935' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Permanent+Marker&family=Rock+Salt&display=swap">
+<style>
+/* Layout: one 9:16 "phone" frame centred on black; every screen is a captcha panel inside it. Deliberately single-theme (black / white / alarm red), with ending three as the only colour inversion. */
+:root{
+  color-scheme:dark;
+  --ink:#0B0B0B; --paper:#FFFFFF; --paper-2:#F5F5F3; --cell:#242424; --line:#3A3A3A;
+  --red:#E53935; --green:#2E7D32; --amber:#F9A825; --rose:#E57373; --muted:#8C8C8C; --warm:#EFE9E1; --warm-ink:#1B1816;
+  --f:"Inter","Noto Sans SC","Helvetica Neue",Arial,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --hand:"Permanent Marker","Comic Sans MS",cursive;
+  --scrawl:"Rock Salt","Permanent Marker",cursive;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;overflow:hidden;margin:0}
+body{background:var(--ink);color:#fff;font-family:var(--f);-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#stage{position:fixed;inset:0;display:grid;place-items:center;container-type:size;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#frame{position:relative;width:min(100cqw,calc(100cqh * 9 / 16));height:min(100cqh,calc(100cqw * 16 / 9));max-width:100%;
+  container-type:size;overflow:hidden;font-size:clamp(12px,3.6cqw,17px);
+  background:radial-gradient(ellipse 80% 60% at 50% 38%,#232323 0%,#121212 55%,#0B0B0B 100%);transition:background 2.4s ease}
+#frame.warm{background:radial-gradient(ellipse 80% 60% at 50% 42%,#FFF8F0 0%,var(--warm) 60%,#E4DCD1 100%);color:var(--warm-ink)}
+#frame.alarm{background:radial-gradient(ellipse 80% 60% at 50% 40%,#3a0d0b 0%,#1a0605 60%,#0B0B0B 100%)}
+#app{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12cqh 0 5cqh;gap:1em}
+#app.scroll{justify-content:flex-start;overflow-y:auto;padding:7cqh 0 6cqh}
+.zh{display:block;font-size:.72em;color:#A8A8A8;font-weight:400;margin-top:.2em;letter-spacing:.02em}
+body.nozh .zh{display:none}
+
+/* HUD */
+#hud{position:absolute;top:1.6cqh;right:3cqw;display:flex;gap:.4em;z-index:30}
+#hud button,#wbadge{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:99px;height:2em;min-width:2em;padding:0 .6em;font-size:.72em;color:#cfcfcf;display:grid;place-items:center}
+#wbadge{color:#111;background:var(--amber);border-color:var(--amber);font-weight:700}
+#wbadge[hidden]{display:none}
+#frame.warm #hud button{background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.12);color:#555}
+#hud svg{width:1.2em;height:1.2em}
+#log{position:absolute;left:0;right:0;bottom:2.4cqh;text-align:center;font:400 .66em var(--mono);color:#8a8a8a;opacity:0;transition:opacity .4s;pointer-events:none;z-index:25}
+#log.on{opacity:1}
+#toast{position:absolute;left:50%;bottom:7cqh;transform:translateX(-50%);background:#fff;color:#111;font-size:.8em;padding:.5em 1em;border-radius:99px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:60;white-space:nowrap}
+#toast.on{opacity:1}
+#warn{position:absolute;top:0;left:0;right:0;z-index:45;background:var(--amber);color:#111;font-size:.74em;font-weight:700;padding:.75em 1em .7em;transform:translateY(-110%);transition:transform .3s ease;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+#warn.on{transform:none}
+#warn.final{background:var(--red);color:#fff}
+#warn .zh{color:inherit;opacity:.75;font-weight:500}
+
+/* persistent mini captcha */
+#mini{position:absolute;top:4.2cqh;left:50%;transform:translateX(-50%);width:60cqw;height:2.9em;background:var(--paper-2);color:#222;border-radius:3px;
+  display:flex;align-items:center;gap:.7em;padding:0 .7em;box-shadow:0 2px 10px rgba(0,0,0,.4);z-index:20;transition:opacity .5s,transform .5s}
+#mini[hidden]{display:none}
+#mini .mtxt{flex:1;font-size:.82em;font-weight:500;white-space:nowrap;overflow:hidden;transition:opacity .4s}
+#mini .mloop{color:#9a9a9a;width:1.4em;height:1.4em}
+.box{width:1.45em;height:1.45em;flex:none;border:2px solid #c1c1c1;border-radius:3px;background:#fff;position:relative;display:grid;place-items:center}
+.box.spin{border-color:transparent;border-radius:50%;border:2.5px solid #d8d8d8;border-top-color:#6b6b6b;background:transparent;animation:spin .8s linear infinite}
+.box.x{border-color:transparent;background:transparent}
+.box.x::before,.box.x::after{content:"";position:absolute;width:125%;height:3px;background:var(--red);border-radius:2px;transform:rotate(45deg)}
+.box.x::after{transform:rotate(-45deg)}
+.box.check{border-color:transparent;background:transparent}
+.box.check::after{content:"";width:40%;height:75%;border:solid var(--green);border-width:0 3.5px 3.5px 0;transform:rotate(45deg) translate(-10%,-10%)}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* entry */
+.entry{display:flex;flex-direction:column;align-items:center;gap:1.3em;width:100%;margin-top:-6cqh}
+.entry .hint{font-size:.78em;color:#bdbdbd;text-align:center;letter-spacing:.02em}
+.bigcheck{width:76cqw;height:4.6em;background:var(--paper-2);border:1px solid #d3d3d3;border-radius:3px;display:flex;align-items:center;gap:.9em;padding:0 1em;color:#222;box-shadow:0 4px 20px rgba(0,0,0,.5);text-align:left}
+.bigcheck .box{width:1.9em;height:1.9em}
+.bigcheck .lbl{flex:1;font-size:1em;font-weight:500}
+.bigcheck .loop{display:grid;justify-items:center;color:#8e8e8e;font-size:.55em;gap:.1em}
+.bigcheck .loop svg{width:2.6em;height:2.6em}
+.collect{font:400 .66em var(--mono);color:#6f6f6f;margin-top:2em;text-align:center;line-height:1.8;padding:0 6cqw}
+.collect b{color:#cfcfcf;font-weight:600}
+
+/* challenge panel */
+.panel{width:86cqw;background:var(--paper);color:#111;border-radius:3px;box-shadow:0 8px 40px rgba(0,0,0,.6);padding:.5em .5em 0;position:relative}
+.ph{background:#111;color:#fff;padding:.8em .9em .75em;border-radius:1px}
+.ph-s{font-size:.78em;font-weight:500;transition:color .3s}
+.ph-b{font-size:1.42em;font-weight:800;line-height:1.15;letter-spacing:-.01em;margin-top:.1em}
+.ph-x{font-size:.62em;color:#cfcfcf;margin-top:.35em}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:#fff;margin-top:3px}
+.grid.crowd{grid-template-columns:repeat(6,1fr);gap:2px}
+.cell{aspect-ratio:1;background:var(--cell);border:0;padding:0;position:relative;overflow:hidden;display:block;transition:background .3s}
+.cell svg{display:block;width:100%;height:100%;transition:transform .18s ease,filter .4s}
+.cell:hover svg{transform:scale(1.05)}
+.cell.on svg{transform:scale(.8)}
+.cell .sel{position:absolute;top:6%;left:6%;width:24%;aspect-ratio:1;border-radius:50%;background:#fff;color:#111;display:none;place-items:center;font-weight:800;font-size:.95em;line-height:1}
+.crowd .cell .sel{width:34%;font-size:.6em}
+.cell .sel::after{content:"✓"}
+.cell.on .sel{display:grid}
+.cell.x .sel{display:grid;background:var(--red);color:#fff;animation:pop .25s ease}
+.cell.x .sel::after{content:"✗"}
+.cell.x svg{transform:scale(.8);filter:brightness(.5)}
+.cell.q .sel{display:grid;animation:qflash .9s ease forwards}
+.cell.q .sel::after{content:"?"}
+.cell.lock{box-shadow:inset 0 0 0 4px var(--red)}
+.crowd .cell.lock{box-shadow:inset 0 0 0 3px var(--red)}
+.cell.gift{box-shadow:inset 0 0 0 3px var(--rose)}
+.cell .float{position:absolute;left:50%;top:40%;width:40%;transform:translate(-50%,0);fill:var(--red);animation:floatup 1.4s ease forwards;pointer-events:none}
+@keyframes floatup{0%{opacity:0;transform:translate(-50%,40%) scale(.4)}30%{opacity:1}100%{opacity:1;transform:translate(-50%,-55%) scale(1)}}
+@keyframes pop{0%{transform:scale(.3)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes qflash{0%{background:var(--red);color:#fff}40%{background:var(--red);color:#fff}100%{background:#fff;color:#111}}
+.p{fill:#F2F2F2;stroke:var(--cell);stroke-width:1.7;paint-order:stroke}
+.h{fill:var(--red)}
+.ptx{fill:#F2F2F2;font:600 6.2px var(--mono)}
+.rain line{stroke:#9fb3c8;stroke-width:.8;opacity:0}
+.cell:hover .rain line{animation:rain .7s linear infinite}
+.rain line:nth-child(2n){animation-delay:.25s!important}
+.rain line:nth-child(3n){animation-delay:.45s!important}
+@keyframes rain{0%{opacity:0;transform:translateY(-6px)}30%{opacity:.8}100%{opacity:0;transform:translateY(10px)}}
+.glint{opacity:0}
+.cell:hover .glint{animation:glint 1.2s ease}
+@keyframes glint{30%{opacity:1}100%{opacity:0}}
+.cell.beat .bigheart{animation:hb 1s ease-in-out infinite;transform-origin:50px 52px}
+@keyframes hb{0%,100%{transform:scale(1)}12%{transform:scale(1.12)}24%{transform:scale(1)}36%{transform:scale(1.07)}}
+.r2 .cell.other:hover svg{filter:brightness(.55)}
+.wm{fill:#fff;opacity:0;font:500 8px var(--f);transition:opacity 1.2s}
+.cell.showyou .wm{opacity:.26}
+.ph-pix{opacity:0;transition:opacity .6s}
+.cell.lit .ph-pix{opacity:1}
+.msgrow{min-height:1.5em;font-size:.76em;color:var(--red);padding:.35em .3em 0;font-weight:500}
+.msgrow.calm{color:#555}
+.pf{display:flex;align-items:center;justify-content:space-between;padding:.55em .1em .6em;gap:.5em}
+.tools{display:flex;align-items:center;gap:.25em;flex-wrap:wrap;min-width:0}
+.tool{background:none;border:0;padding:.25em;color:#757575;display:grid;place-items:center}
+.tool svg{width:1.3em;height:1.3em}
+.skiplink{background:none;border:0;color:#888;font-size:.72em;text-decoration:underline;text-underline-offset:3px;margin-left:.4em;padding:.2em 0}
+.skiplink[hidden]{display:none}
+.vbtn{background:#111;color:#fff;border:0;border-radius:2px;font-weight:700;font-size:.8em;letter-spacing:.08em;padding:.7em 1.5em;min-width:6.4em;transition:background .2s;flex:none}
+.vbtn:disabled{background:#777;cursor:default}
+.you{font-size:2.4em;font-weight:800;color:var(--red);opacity:0;transform:translateY(.4em);transition:opacity 1.4s ease,transform 1.4s ease;letter-spacing:-.01em;min-height:1.2em}
+.you.on{opacity:1;transform:none}
+
+/* text captcha */
+.cap{background:var(--paper-2);margin-top:3px;padding:1.1em 1em 1em;display:grid;gap:1em}
+.cap-img{position:relative;background:#fff;border:1px solid #e2e2e2;padding:.8em .6em 2.6em;display:grid;justify-items:center;gap:.1em;overflow:hidden;min-height:10em}
+.cap-img .w{font:400 2.05em/1.15 var(--hand);color:#141414;position:relative;letter-spacing:.02em;text-decoration:line-through double #141414;text-decoration-thickness:2px}
+.cap-img .w:nth-child(1){transform:rotate(-2.5deg) skewX(-8deg)}
+.cap-img .w:nth-child(2){transform:rotate(1.8deg) skewX(6deg)}
+.cap-img .w::after{content:"";position:absolute;left:-6%;right:-6%;top:62%;height:2px;background:#141414;transform:rotate(-3deg);border-radius:2px}
+.cap-img .w:nth-child(2)::after{transform:rotate(4deg);top:48%}
+.except{position:absolute;left:0;right:0;bottom:.2em;text-align:center;font:400 1.5em var(--scrawl);color:var(--red);clip-path:inset(0 100% 0 0);transform:rotate(-4deg)}
+.except.show{animation:scrawl 1s steps(14) forwards}
+@keyframes scrawl{to{clip-path:inset(0 0 0 0)}}
+.cin{width:100%;border:1px solid #bdbdbd;border-radius:2px;padding:.65em .7em;font:500 1em var(--f);color:#111;background:#fff}
+.cin:focus{outline:none;border-color:#111}
+.cin.bad{border-color:var(--red);background:#fff5f5}
+.cin.blink::placeholder{animation:phb 2.4s ease 1}
+.cin::placeholder{color:#c4c4c4}
+@keyframes phb{0%,100%{color:#c4c4c4}30%{color:#777}60%{color:#c4c4c4}}
+
+/* voice */
+.aud{background:var(--paper-2);margin-top:3px;padding:1.2em 1em 1em;display:grid;gap:.8em;justify-items:center}
+.play{width:4.4em;height:4.4em;border-radius:50%;background:#111;border:0;display:grid;place-items:center;transition:transform .15s}
+.play:active{transform:scale(.95)}
+.play svg{width:40%;height:40%;fill:#fff}
+.play.idle svg{margin-left:8%}
+.aud{position:relative}
+.cc{position:absolute;top:.8em;right:.8em;border:1px solid #c9c9c9;background:#fff;border-radius:3px;font:700 .62em var(--mono);color:#888;padding:.2em .45em}
+.cc[aria-pressed="true"]{background:#111;color:#fff;border-color:#111}
+.subs{min-height:3.2em;text-align:center;display:grid;gap:.1em;align-content:center;width:100%}
+.subs.off .en,.subs.off .zh{visibility:hidden}
+.subs .dots{display:none;color:#b5b5b5;letter-spacing:.4em;font-size:.8em}
+.subs.off .dots{display:block}
+.subs .en{font-weight:700;font-size:.95em;color:#111;min-height:1.3em}
+.subs .zh{color:#8a8a8a;margin:0}
+.wave{width:100%;height:3em;display:block}
+.astatus{font:400 .72em var(--mono);color:#7a7a7a;justify-self:start;transition:color .6s}
+.astatus.alive{color:var(--red)}
+
+/* message */
+.compose{background:var(--paper-2);margin-top:3px;padding:1em;display:grid;gap:.7em}
+.to{display:flex;align-items:center;gap:.6em;border-bottom:1px solid #cfcfcf;padding-bottom:.4em}
+.to span{font-size:.85em;color:#777;font-weight:600}
+.to input{flex:1;min-width:0;border:0;background:transparent;font:600 1em var(--f);color:#111;padding:.3em 0}
+.to input:focus{outline:none}
+.chips{display:flex;flex-wrap:wrap;gap:.4em}
+.chip{border:1px solid #cfcfcf;background:#fff;border-radius:99px;padding:.3em .8em;font-size:.76em;color:#333}
+.chip:hover{border-color:#111}
+.thread{min-height:4.6em;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;gap:.3em}
+.bubble{max-width:80%;background:#111;color:#fff;border-radius:14px 14px 3px 14px;padding:.5em .8em;font-size:.86em;line-height:1.4;animation:rise .35s ease;overflow-wrap:anywhere}
+.bstat{font:400 .64em var(--mono);color:#888}
+.bstat.read{color:var(--green)}
+.reply{align-self:flex-start;max-width:82%;background:#e4e4e4;color:#111;border-radius:14px 14px 14px 3px;padding:.45em .8em .55em;font-size:.86em;line-height:1.4;animation:rise .35s ease;display:grid;gap:.1em}
+.reply b{font-size:.7em;color:#777;font-weight:600}
+.reply small{font-size:.78em;color:#777}
+body.nozh .reply small{display:none}
+.typing{align-self:flex-start;background:#e2e2e2;border-radius:14px 14px 14px 3px;padding:.5em .8em;font-size:.86em;color:#777;animation:rise .3s ease}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.compose textarea{width:100%;border:1px solid #bdbdbd;border-radius:2px;padding:.6em .7em;font:500 .95em var(--f);color:#111;background:#fff;resize:none}
+.compose textarea:focus{outline:none;border-color:#111}
+
+/* slider puzzle */
+.puzwrap{background:var(--paper-2);margin-top:3px;padding:1em;display:grid;gap:.9em}
+.puz{position:relative;aspect-ratio:16/10;background:linear-gradient(160deg,#2a2a2a,#161616);border-radius:2px;overflow:hidden}
+.puz .bgfig{position:absolute;inset:0;opacity:.16}
+.lock{position:absolute;top:20%;width:19%;z-index:1}
+.lock svg,.key svg{display:block;width:100%;height:auto}
+.key{position:absolute;top:47%;width:34%;z-index:2;filter:drop-shadow(0 4px 8px rgba(0,0,0,.6))}
+.key.spring,.knob.spring{transition:left .45s cubic-bezier(.3,1.4,.5,1)}
+.key.fall{transition:transform 1.4s ease-in,opacity 1.4s;transform:translateY(160%) rotate(40deg);opacity:0}
+.key.away{transition:transform 1.3s ease-in,opacity 1.3s;transform:translate(260%,-120%) scale(.4);opacity:0}
+.track{position:relative;height:2.8em;background:#fff;border:1px solid #d0d0d0;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:.8em;color:#9a9a9a;user-select:none;touch-action:none}
+.knob{position:absolute;left:0;top:-1px;bottom:-1px;width:3.4em;background:#111;border:0;border-radius:3px;color:#fff;display:grid;place-items:center;touch-action:none;cursor:grab}
+.knob:active{cursor:grabbing}
+.knob svg{width:1.3em;height:1.3em}
+
+/* stack of checkboxes */
+.stack{width:82cqw;display:grid;gap:.55em}
+.row{background:var(--paper-2);color:#222;border:0;border-radius:3px;height:2.85em;display:flex;align-items:center;gap:.8em;padding:0 .9em;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,.35);transition:background .3s,color .3s}
+.row .t{flex:1;font-size:.92em;font-weight:500}
+.row .t .zh{display:inline;margin-left:.5em;font-size:.72em;color:#9a9a9a}
+body.nozh .row .t .zh{display:none}
+.row .lp{width:1.3em;height:1.3em;color:#a5a5a5}
+.row .box.chk{border-color:transparent;background:transparent}
+.row .box.chk::after{content:"";width:40%;height:75%;border:solid #111;border-width:0 3.5px 3.5px 0;transform:rotate(45deg) translate(-10%,-10%)}
+.row.k1 .box.x{transform:rotate(6deg)} .row.k2 .box.x{transform:rotate(-9deg) scale(.9);opacity:.75}
+.row.healed{background:#111;color:#fff}
+.row.healed .box{border-color:#fff;background:#fff}
+.row.healed .box::after{content:"";width:38%;height:72%;border:solid #111;border-width:0 3.5px 3.5px 0;transform:rotate(45deg) translate(-10%,-10%)}
+.row.healed .box::before{display:none}
+.stop{position:absolute;bottom:9cqh;left:50%;transform:translateX(-50%);background:none;border:0;color:#fff;opacity:0;font-size:.78em;letter-spacing:.04em;text-decoration:underline;text-underline-offset:4px;transition:opacity 2.5s;pointer-events:none;white-space:nowrap}
+.stop.show{opacity:.3;pointer-events:auto}
+.stop.show:hover{opacity:.6}
+.spam{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4em;background:rgba(40,0,0,0);transition:background 1s;z-index:15;pointer-events:none}
+.spam.on{background:rgba(38,4,4,.95)}
+.spam p{color:var(--red);font-size:1.15em;font-weight:700;opacity:0;animation:fadein .3s forwards;margin:0}
+.spam .end{color:#fff;font-size:1.35em;font-weight:800;margin-top:.8em}
+.spam .end2{color:#ccc;font:400 .8em var(--mono)}
+@keyframes fadein{to{opacity:1}}
+
+/* scan */
+.scan{position:absolute;inset:0}
+.scan h2{position:absolute;top:13cqh;left:0;right:0;text-align:center;font-size:1.3em;font-weight:800;margin:0}
+.scanbox{position:absolute;left:50%;top:50%;transform:translate(-50%,-48%);width:28cqw;height:48cqw}
+.corner{position:absolute;width:16%;height:12%;border:3px solid #fff}
+.corner.a{top:0;left:0;border-right:0;border-bottom:0}.corner.b{top:0;right:0;border-left:0;border-bottom:0}
+.corner.c{bottom:0;left:0;border-right:0;border-top:0}.corner.d{bottom:0;right:0;border-left:0;border-top:0}
+#frame.warm .corner{border-color:var(--warm-ink)}
+.beam{position:absolute;left:6%;right:6%;height:2.6cqw;top:10%;background:linear-gradient(180deg,rgba(255,255,255,0),rgba(255,255,255,.55) 50%,rgba(255,255,255,0));animation:beam 1.8s ease-in-out infinite alternate}
+@keyframes beam{from{top:8%}to{top:84%}}
+.fig{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:13cqw;height:38cqw;transition:opacity 1.2s}
+.fig>div{position:absolute;background:#fff;transition:all .9s cubic-bezier(.6,0,.3,1)}
+#frame.warm .fig>div{background:var(--warm-ink)}
+.fig .head{left:50%;top:0;width:7.4cqw;height:7.4cqw;margin-left:-3.7cqw;border-radius:50%}
+.fig .torso{left:2cqw;top:8.6cqw;width:9cqw;height:14cqw;border-radius:1.6cqw;display:grid;place-items:center}
+.fig .arm{top:9cqw;width:2.3cqw;height:12.5cqw;border-radius:1.2cqw;box-shadow:0 0 0 .35cqw #151515}
+#frame.warm .fig .arm{box-shadow:0 0 0 .35cqw var(--warm)}
+.fig .arm.l{left:-.6cqw}.fig .arm.r{right:-.6cqw}
+.fig .leg{top:22.9cqw;width:3.8cqw;height:15cqw;border-radius:1.4cqw}
+.fig .leg.l{left:2.3cqw}.fig .leg.r{right:2.3cqw}
+.fig .ant{left:50%;top:-4cqw;width:.8cqw;height:4cqw;margin-left:-.4cqw;opacity:0}
+.fig .ant::before{content:"";position:absolute;top:-1.2cqw;left:-.8cqw;width:2.4cqw;height:2.4cqw;border-radius:50%;background:var(--red)}
+.fig.robot .ant{opacity:1}
+.fig.robot .head{width:10cqw;height:7.6cqw;margin-left:-5cqw;border-radius:.8cqw;background:#d9d9d9}
+.fig.robot .head::before,.fig.robot .head::after{content:"";position:absolute;top:2.6cqw;width:1.8cqw;height:1.8cqw;background:var(--red)}
+.fig.robot .head::before{left:2cqw}.fig.robot .head::after{right:2cqw}
+.fig.robot .torso{border-radius:.3cqw;background:#d9d9d9}
+.fig.robot .arm,.fig.robot .leg{border-radius:.2cqw;background:#bdbdbd}
+.chest{width:5cqw;height:5cqw;opacity:0;transition:opacity 1s}
+.chest svg{width:100%;height:100%;fill:var(--red);animation:hb 1s ease-in-out infinite}
+.fig.loved .chest{opacity:1}
+.fig.dim{opacity:.22}
+.data{position:absolute;top:34cqh;display:grid;gap:2.1em;font-family:var(--mono)}
+.data.l{left:5cqw}.data.r{right:5cqw;text-align:right}
+.datum{opacity:0;transition:opacity .4s}
+.datum.on{opacity:1}
+.datum .k{font-size:.6em;color:#8c8c8c;display:block}
+.datum .v{font-size:.92em;font-weight:700}
+.datum .v.red{color:var(--red)}
+.datum .v.green{color:var(--green)}
+.datum.breath .v{animation:breath 2.2s ease-in-out infinite}
+@keyframes breath{0%,100%{text-shadow:0 0 0 rgba(229,57,53,0)}50%{text-shadow:0 0 14px rgba(229,57,53,.9);color:#ff8a80}}
+.cursor::after{content:"_";animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.duo{position:absolute;left:0;right:0;top:30cqh;display:flex;justify-content:center;gap:18cqw}
+.slot{position:relative;width:13cqw;height:44cqw}
+.slot .lab{position:absolute;bottom:-1.4em;left:50%;transform:translateX(-50%);font:600 .7em var(--mono);color:#9a9a9a;white-space:nowrap}
+.slot.them .lab{color:var(--rose)}
+.duo-text{position:absolute;left:0;right:0;bottom:16cqh;display:grid;gap:.4em}
+
+/* progress ring */
+.ring{position:relative;width:56cqw;aspect-ratio:1;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ring .track{fill:none;stroke:#2c2c2c;stroke-width:9}
+.ring .arc{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;transition:stroke .4s}
+.ring .pct{font-size:2.7em;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ring.tremble{animation:tremble .09s linear infinite}
+.ring.broken .arc{stroke:var(--red)}
+.ring.amber .arc{stroke:var(--amber)}
+.ring.rose .arc{stroke:var(--rose)}
+.ring.flick .arc{animation:flick 2.6s ease-in-out infinite}
+@keyframes flick{0%,100%{opacity:1}45%{opacity:.35}50%{opacity:.9}55%{opacity:.4}}
+@keyframes tremble{0%{transform:translate(0,0)}25%{transform:translate(1.5px,-1px)}50%{transform:translate(-1px,1.5px)}75%{transform:translate(-1.5px,-.5px)}}
+.cap-label{font-size:.82em;color:#cfcfcf;text-align:center;margin:0}
+.sub-label{font:400 .7em var(--mono);color:#7a7a7a;margin:0}
+.expired{color:var(--red);font-weight:700;font-size:1.05em;animation:blink .5s steps(2) 5;margin:0}
+.stamp{position:absolute;bottom:12cqh;left:0;right:0;text-align:center;font-size:1.9em;font-weight:800;color:var(--red);letter-spacing:.02em;opacity:0;transform:scale(1.6);transition:all .35s cubic-bezier(.3,1.6,.5,1)}
+.stamp.on{opacity:1;transform:scale(1)}
+.typed{font:600 1.05em var(--mono);text-align:center;min-height:1.4em;margin:0}
+.typed.small{font-weight:400;font-size:.75em;color:#9a9a9a}
+.strikeover{position:absolute;font:400 1.6em var(--scrawl);color:var(--red);transform:rotate(-5deg);opacity:0;transition:opacity .2s}
+.strikeover.on{opacity:1}
+.strikeover::after{content:"";position:absolute;left:-8%;top:52%;height:4px;width:0;background:#fff;box-shadow:0 0 12px #fff;transition:width .45s ease-in;border-radius:2px}
+.strikeover.cut::after{width:116%}
+.wall{display:grid;grid-template-columns:repeat(3,1fr);gap:.45em;width:90cqw}
+.wall div{background:var(--paper-2);color:#333;border-radius:2px;height:2.15em;display:flex;align-items:center;gap:.4em;padding:0 .45em;font-size:.6em;opacity:0;animation:fadein .25s forwards;white-space:nowrap;overflow:hidden}
+.wall div::before{content:"✓";font-weight:800;color:#111}
+.wall div.me{background:#fff;color:var(--red);box-shadow:0 0 0 3px var(--red);font-weight:800}
+.wall div.me::before{content:"✗";color:var(--red)}
+.denied{width:84cqw;display:grid;gap:.7em;text-align:center}
+.dn-code{font:700 .78em var(--mono);color:var(--amber);letter-spacing:.2em}
+.dn-big{font-size:2em;font-weight:800;line-height:1.1;letter-spacing:-.01em}
+.dn-r{font:400 .72em var(--mono);color:#cfa3a0}
+.dn-list{list-style:none;margin:.6em 0 0;padding:0;display:grid;gap:.35em;font:400 .68em var(--mono);color:#bdbdbd}
+.dn-list li{opacity:0;animation:fadein .3s forwards}
+.dn-list li::before{content:"⚠ ";color:var(--amber)}
+
+/* report */
+.report{width:86cqw;display:grid;gap:1em}
+.receipt{background:#fff;color:#151515;padding:1.3em 1.2em 1.6em;font-family:var(--mono);position:relative;
+  -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 10px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/16px 10px repeat-x;
+  mask:linear-gradient(#000 0 0) top/100% calc(100% - 10px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/16px 10px repeat-x}
+.receipt .rh{text-align:center;font-weight:700;font-size:.78em;letter-spacing:.12em}
+.receipt .rz{text-align:center;font-family:var(--f);font-size:.68em;color:#777;margin-top:.15em}
+.receipt hr{border:0;border-top:1.5px dashed #bbb;margin:.9em 0}
+.receipt .kv{display:flex;justify-content:space-between;font-size:.68em;line-height:1.9;gap:1em}
+.receipt .kv span:first-child{color:#777}
+.meter{display:grid;grid-template-columns:5.8em 1fr 2em;align-items:center;gap:.6em;font-size:.66em;line-height:2}
+.meter i{display:block;height:.6em;background:#eee;border-radius:1px;overflow:hidden}
+.meter i b{display:block;height:100%;background:#151515}
+.keys{font-size:.7em;letter-spacing:.2em}
+.rstatus{font-size:.8em;font-weight:700;letter-spacing:.06em}
+.rtitle{font-family:var(--f);font-size:1.5em;font-weight:800;letter-spacing:-.01em;margin:.25em 0 .1em;line-height:1.15}
+.rend{font-family:var(--f);font-size:.72em;color:#777}
+.rbody{font-family:var(--f);font-size:.84em;line-height:1.75;color:#2a2a2a;margin:.7em 0 0}
+.rfoot{margin-top:1em;font-size:.8em;font-weight:700}
+.hintline{font-size:.74em;color:#a9a9a9;line-height:1.7;text-align:center;animation:faint 3s ease-in-out infinite;margin:0}
+#frame.warm .hintline{color:#6b625a}
+@keyframes faint{50%{opacity:.45}}
+.btns{display:flex;gap:.6em;justify-content:center;flex-wrap:wrap}
+.btn{background:#fff;color:#111;border:0;border-radius:99px;padding:.7em 1.3em;font-weight:700;font-size:.8em}
+.btn.ghost{background:transparent;color:#ddd;border:1px solid rgba(255,255,255,.3)}
+#frame.warm .btn{background:var(--warm-ink);color:#fff}
+#frame.warm .btn.ghost{background:transparent;color:var(--warm-ink);border-color:rgba(0,0,0,.25)}
+.slots{display:flex;justify-content:center;gap:.45em;font:400 .68em var(--mono);color:#888;align-items:center;flex-wrap:wrap}
+.slots i{width:1.9em;height:1.9em;border:1px dashed #555;border-radius:3px;display:grid;place-items:center;font-style:normal;font-weight:700}
+.slots i.got{border:1px solid currentColor}
+.slots i.got.e1{color:var(--red)}.slots i.got.e2{color:#bbb}.slots i.got.e3{color:var(--green)}.slots i.got.e4{color:var(--amber)}.slots i.got.e5{color:var(--rose)}
+.egg{display:grid;gap:.4em;font-size:.74em}
+.egg div{display:flex;gap:.6em;align-items:flex-start;line-height:1.5}
+.egg b{font-family:var(--mono);width:1.4em;flex:none}
+.egg .no{opacity:.45}
+.preview{position:absolute;inset:0;background:rgba(0,0,0,.88);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1em;padding:4cqh 6cqw}
+.preview img{max-width:100%;max-height:70cqh;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.preview p{font-size:.72em;color:#bbb;text-align:center;margin:0}
+.preview .btn.ghost{color:#ddd;border-color:rgba(255,255,255,.3);background:transparent}
+
+/* effects */
+.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.glitch #app{animation:gl .12s steps(2) infinite}
+@keyframes gl{
+  0%{transform:translate(3px,-2px) skewX(4deg);filter:drop-shadow(3px 0 0 rgba(255,0,60,.85)) drop-shadow(-3px 0 0 rgba(0,240,255,.85))}
+  50%{transform:translate(-4px,1px) skewX(-3deg);filter:drop-shadow(-4px 0 0 rgba(255,0,60,.85)) drop-shadow(4px 0 0 rgba(0,240,255,.85));clip-path:inset(12% 0 30% 0)}
+  100%{transform:translate(1px,3px);clip-path:inset(0 0 0 0)}}
+.glitch::after{content:"";position:absolute;inset:0;z-index:60;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 2px,transparent 2px 5px)}
+.pulse-bg{animation:pulsebg .8s ease-in-out infinite}
+@keyframes pulsebg{50%{background:radial-gradient(ellipse 80% 60% at 50% 38%,#2c2020 0%,#140f0f 55%,#0B0B0B 100%)}}
+.fadeout{animation:fo .6s forwards}
+@keyframes fo{to{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .glitch #app,.ring.tremble,.pulse-bg,.shake,.beam{animation:none!important}
+  .cell.beat .bigheart,.chest svg{animation:none}
+}
+</style>
+
+<div id="stage"><div id="frame">
+  <div id="mini" hidden><span class="box" id="mbox"></span><span class="mtxt" id="mtxt">I'm not a robot</span><svg class="mloop" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17.8 3.2v3.9h-3.9M6.2 20.8v-3.9h3.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <main id="app" aria-live="polite"></main>
+  <div id="hud">
+    <span id="wbadge" hidden title="警告次数"></span>
+    <button type="button" id="langBtn" aria-label="切换中文字幕">中</button>
+    <button type="button" id="muteBtn" aria-label="静音"></button>
+  </div>
+  <div id="warn" role="alert"></div>
+  <div id="log"></div>
+  <div id="toast"></div>
+</div></div>
+
+<script>
+/* ---------- basics ---------- */
+const $ = s => document.querySelector(s);
+const app = $('#app'), frame = $('#frame');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let token = 0, cleanups = [];
+function enter(cls = ''){
+  cleanups.forEach(f => { try { f(); } catch (e) {} }); cleanups = [];
+  app.className = cls; app.innerHTML = '';
+  return ++token;
+}
+const alive = t => t === token;
+const onLeave = f => cleanups.push(f);
+function store(k, v){ try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+
+/* ---------- state engine ---------- */
+const S = {};
+function resetState(){ Object.assign(S, {robot:0, longing:0, human:0, giving:0, warns:0, warnLog:[], keys:new Set(), flags:new Set(), clicks:0, rejections:0, t0:Date.now(), t1:0, trail:[]}); }
+resetState();
+function add(kind, n, note){ S[kind] += n; if (kind === 'robot') S.rejections++; if (note) S.trail.push(note); }
+document.addEventListener('click', e => { if (e.target.closest('.cell,.row,.vbtn,.play,.bigcheck,.tool,.stop,.chip,.knob,.skiplink')) S.clicks++; }, true);
+const TOTAL_KEYS = 7;
+function gotKey(n, note, pts){
+  if (!S.keys.has(n)){ S.keys.add(n); setTimeout(() => { tone(1568, .5, {gain:.05, attack:.01}); }, 200); }
+  add('human', pts, note);
+  const m = $('#mbox');
+  if (!$('#mini').hidden){ const prev = m.className; m.className = 'box check'; setTimeout(() => { if (m.className === 'box check') m.className = prev; }, 750); }
+}
+function decide(){
+  if (S.warns >= 3) return 4;
+  const k = S.keys.size, top = Math.max(S.robot, S.longing, S.giving);
+  if (k >= 3 || (k >= 2 && S.human >= top)) return 3;
+  if (S.giving >= 5) return 5;
+  if (S.flags.has('PHONE') && S.flags.has('EXCLUDED') && S.flags.has('ALLBROKEN')) return 1;
+  return S.robot >= S.longing ? 1 : 2;
+}
+
+/* ---------- sound (Web Audio, all synthesised) ---------- */
+const A = {ctx:null, master:null, muted: !!store('ayh-muted')};
+function ac(){
+  if (!A.ctx){ const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    A.ctx = new C(); A.master = A.ctx.createGain(); A.master.gain.value = A.muted ? 0 : .85; A.master.connect(A.ctx.destination); }
+  if (A.ctx.state === 'suspended') A.ctx.resume();
+  return A.ctx;
+}
+function tone(freq, dur, o = {}){
+  const c = ac(); if (!c) return;
+  const t = c.currentTime + (o.at || 0), osc = c.createOscillator(), g = c.createGain();
+  osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(freq, t);
+  if (o.slideTo) osc.frequency.exponentialRampToValueAtTime(o.slideTo, t + dur);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(o.gain || .3, t + (o.attack || .005)); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  osc.connect(g).connect(A.master); osc.start(t); osc.stop(t + dur + .05);
+}
+function noiseBuf(c, secs){ const len = Math.floor(c.sampleRate * secs), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; return b; }
+function burst(dur, o = {}){
+  const c = ac(); if (!c) return;
+  const s = c.createBufferSource(); s.buffer = noiseBuf(c, dur);
+  const f = c.createBiquadFilter(); f.type = o.type || 'highpass'; f.frequency.value = o.freq || 1000;
+  const g = c.createGain(), t = c.currentTime + (o.at || 0);
+  g.gain.setValueAtTime(o.gain || .2, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  s.connect(f).connect(g).connect(A.master); s.start(t);
+}
+const SFX = {
+  piano(){ [[659.25,'triangle',.26,2.4],[1318.5,'sine',.07,1.6],[1977.8,'sine',.025,1]].forEach(([f,ty,g,d]) => tone(f, d, {type:ty, gain:g, attack:.004})); },
+  click(){ burst(.025, {gain:.22, freq:3500}); },
+  error(){ tone(68, .38, {type:'sawtooth', gain:.1}); tone(71, .38, {type:'square', gain:.04}); },
+  warn(){ tone(520, .14, {type:'square', gain:.06}); tone(390, .22, {type:'square', gain:.06, at:.16}); },
+  thud(){ tone(95, .7, {gain:.65, slideTo:36}); burst(.1, {gain:.2, type:'lowpass', freq:300}); },
+  crack(){ burst(.08, {gain:.32, freq:1800}); tone(150, .12, {type:'square', gain:.07, slideTo:60}); },
+  beat(at = 0){ tone(64, .17, {gain:.75, slideTo:40, at}); tone(56, .15, {gain:.45, slideTo:36, at:at + .25}); },
+  glitch(){ for (let i = 0; i < 6; i++) burst(.03, {gain:.18, freq:400 + Math.random() * 5000, at:i * .045}); },
+  chord(){ [261.6, 329.6, 392, 493.9, 587.3].forEach((f, i) => tone(f, 3.6, {gain:.075, attack:.7, at:i * .09})); },
+  tick(){ tone(1900, .025, {type:'square', gain:.03}); },
+  ok(){ tone(880, .14, {gain:.12}); tone(1320, .3, {gain:.09, at:.09}); },
+  send(){ tone(700, .08, {gain:.08, slideTo:1400}); }
+};
+function hiss(){
+  const c = ac(); if (!c) return () => {};
+  const s = c.createBufferSource(); s.buffer = noiseBuf(c, 2); s.loop = true;
+  const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
+  const g = c.createGain(); g.gain.value = .022;
+  s.connect(f).connect(g).connect(A.master); s.start();
+  return () => { try { s.stop(); } catch (e) {} };
+}
+
+/* ---------- recorded female English voice ---------- */
+let DL = null, VOICE_BUF = null;
+try { if (window.claude && window.claude.use){
+  window.claude.use('downloads').then(d => { DL = d; }).catch(() => {});
+} } catch (e) {}
+const VOICE_B64 = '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//NkxNYZWbIYynmGAd/f//4KaC4uO/8goKClTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxPMfYyn4AGGGBVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NkxHwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
+function b64ToBuf(b64){ const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
+// Plays the embedded female voice recording through Web Audio (respects mute + feeds waveform analyser).
+function playVoiceClip(onStart, onEnd, onSilent, onAnalyser){
+  let stopped = false, src = null, fallbackAudio = null;
+  const finish = () => { if (stopped) return; stopped = true; onAnalyser && onAnalyser(null); onEnd(); };
+  if (A.muted) onSilent && onSilent();
+  const c = ac();
+  if (c){
+    const startWith = buf => {
+      if (stopped) return;
+      const s = c.createBufferSource(); s.buffer = buf;
+      const an = c.createAnalyser(); an.fftSize = 256;
+      s.connect(an).connect(A.master);
+      src = s; onAnalyser && onAnalyser(an); onStart && onStart();
+      s.onended = finish;
+      try { s.start(0); } catch (e) { finish(); }
+    };
+    if (VOICE_BUF){ startWith(VOICE_BUF); }
+    else {
+      c.decodeAudioData(b64ToBuf(VOICE_B64)).then(buf => { VOICE_BUF = buf; startWith(buf); }).catch(() => {
+        if (stopped) return;
+        fallbackAudio = new Audio('data:audio/mpeg;base64,' + VOICE_B64);
+        fallbackAudio.muted = A.muted;
+        fallbackAudio.onplay = () => onStart && onStart();
+        fallbackAudio.onended = finish; fallbackAudio.onerror = finish;
+        fallbackAudio.play().catch(finish);
+      });
+    }
+    return () => {
+      if (stopped) return; stopped = true;
+      try { if (src){ src.onended = null; src.stop(); } } catch (e) {}
+      try { if (fallbackAudio){ fallbackAudio.pause(); fallbackAudio.currentTime = 0; } } catch (e) {}
+      onAnalyser && onAnalyser(null); onEnd();
+    };
+  }
+  fallbackAudio = new Audio('data:audio/mpeg;base64,' + VOICE_B64);
+  fallbackAudio.muted = A.muted;
+  fallbackAudio.onplay = () => onStart && onStart();
+  fallbackAudio.onended = finish; fallbackAudio.onerror = finish;
+  fallbackAudio.play().catch(finish);
+  return () => {
+    if (stopped) return; stopped = true;
+    try { fallbackAudio.pause(); fallbackAudio.currentTime = 0; } catch (e) {}
+    onAnalyser && onAnalyser(null); onEnd();
+  };
+}
+
+/* ---------- HUD ---------- */
+const SPK_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+const SPK_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+function paintMute(){ $('#muteBtn').innerHTML = A.muted ? SPK_OFF : SPK_ON; $('#muteBtn').setAttribute('aria-label', A.muted ? '打开声音' : '静音'); }
+$('#muteBtn').onclick = () => { A.muted = !A.muted; store('ayh-muted', A.muted); if (A.master) A.master.gain.value = A.muted ? 0 : .85; paintMute(); };
+paintMute();
+if (store('ayh-nozh')) document.body.classList.add('nozh');
+$('#langBtn').onclick = () => { const on = document.body.classList.toggle('nozh'); store('ayh-nozh', on); $('#langBtn').textContent = on ? 'EN' : '中'; };
+$('#langBtn').textContent = document.body.classList.contains('nozh') ? 'EN' : '中';
+
+/* ---------- small UI helpers ---------- */
+function setMini(state, text){
+  const m = $('#mini'); if (state === null){ m.hidden = true; return; }
+  m.hidden = false; $('#mbox').className = 'box' + (state ? ' ' + state : '');
+  if (text !== undefined) $('#mtxt').textContent = text;
+}
+let logT, toastT, warnT;
+function sysLog(text, ms = 2600){ const l = $('#log'); l.textContent = text; l.classList.add('on'); clearTimeout(logT); logT = setTimeout(() => l.classList.remove('on'), ms); }
+function toast(text){ const t = $('#toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
+function shake(el){ if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+function glitch(ms = 300){ frame.classList.add('glitch'); SFX.glitch(); setTimeout(() => frame.classList.remove('glitch'), ms); }
+function warn(reason, zh){
+  S.warns++; S.warnLog.push(reason); SFX.warn();
+  const w = $('#warn'), fin = S.warns >= 3;
+  w.className = fin ? 'final' : '';
+  w.innerHTML = (fin ? `⚠ FINAL WARNING · ${reason} Your session has been flagged.<span class="zh">最终警告：${zh} 你的会话已被标记。</span>`
+                     : `⚠ WARNING ${S.warns}/3 · ${reason}<span class="zh">警告：${zh}</span>`);
+  void w.offsetWidth; w.classList.add('on');
+  const b = $('#wbadge'); b.hidden = false; b.textContent = '⚠ ' + S.warns;
+  clearTimeout(warnT); warnT = setTimeout(() => w.classList.remove('on'), fin ? 4200 : 3200);
+}
+const norm = v => v.toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}\s']/gu, ' ').replace(/\s+/g, ' ').trim();
+// whole-word match for Latin phrases, substring match for Chinese
+const has = (v, list) => list.some(k => /^[a-z' ]+$/.test(k) ? (' ' + v + ' ').includes(' ' + k + ' ') : v.includes(k));
+
+/* ---------- pictograms (100 x 100) ---------- */
+const P = (x, y, s = 1, rot = 0) => `<g class="p" transform="translate(${x} ${y}) rotate(${rot} 0 30) scale(${s})"><circle cx="0" cy="7" r="7"/><rect x="-9" y="16" width="18" height="22" rx="4"/><rect x="-14.5" y="17" width="5" height="19" rx="2.5"/><rect x="9.5" y="17" width="5" height="19" rx="2.5"/><rect x="-8" y="37.5" width="7" height="22" rx="3"/><rect x="1" y="37.5" width="7" height="22" rx="3"/></g>`;
+const HEART_D = 'M12 21.2s-7.6-4.7-10-9.4C.4 7.9 2.8 3.6 6.9 3.6c2.3 0 4 1.3 5.1 3 1.1-1.7 2.8-3 5.1-3 4.1 0 6.5 4.3 4.9 8.2-2.4 4.7-10 9.4-10 9.4z';
+const H = (x, y, s = 1, cls = '') => `<path class="h ${cls}" transform="translate(${x - 12 * s} ${y - 12 * s}) scale(${s})" d="${HEART_D}"/>`;
+const hand = (x, y, rot, flip) => `<g class="p" transform="translate(${x} ${y}) rotate(${rot}) scale(${flip} 1)"><rect x="-11" y="-6" width="22" height="34" rx="8"/><rect x="-10.5" y="-29" width="5" height="26" rx="2.5"/><rect x="-4.6" y="-34" width="5" height="31" rx="2.5"/><rect x="1.3" y="-32" width="5" height="29" rx="2.5"/><rect x="7" y="-25" width="4.6" height="22" rx="2.3"/><rect x="-17" y="2" width="5.4" height="17" rx="2.7" transform="rotate(-32 -14 12)"/></g>`;
+const PIX = (() => { const rows = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...']; let o = '<g class="ph-pix">'; rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === 'X') o += `<rect x="${42.3 + i * 2.2}" y="${7 + j * 2.2}" width="2.2" height="2.2" fill="#E53935"/>`; })); return o + '</g>'; })();
+const ART = {
+  couple: h => P(36, 26) + P(64, 26) + (h ? H(50, 16, .55) : ''),
+  hug: h => P(44, 25, 1, 9) + P(57, 25, 1, -9) + (h ? H(50, 13, .55) : ''),
+  bench: h => P(36, 18, .85) + P(64, 18, .85) + '<rect class="p" x="16" y="64" width="68" height="5.5" rx="1.5"/><rect class="p" x="22" y="69" width="4.5" height="17" rx="1"/><rect class="p" x="73.5" y="69" width="4.5" height="17" rx="1"/>' + (h ? H(50, 12, .55) : ''),
+  family: h => P(27, 24) + P(73, 24) + P(50, 46, .62) + (h ? H(50, 15, .55) : ''),
+  heart: () => `<g class="bigheart">${H(50, 52, 2.5)}</g>`,
+  umbrella: () => '<g class="rain">' + [18, 30, 44, 58, 70, 84, 24, 64].map((x, i) => `<line x1="${x}" y1="${i > 5 ? 58 : 40}" x2="${x - 2}" y2="${i > 5 ? 66 : 48}"/>`).join('') + '</g>' + P(37, 38, .88) + P(63, 38, .88) + '<rect class="p" x="48.8" y="22" width="2.4" height="17"/><path class="h" d="M14 35 Q50 2 86 35 Q77 30.5 68 35 Q59 30.5 50 35 Q41 30.5 32 35 Q23 30.5 14 35Z"/>',
+  lean: h => P(42, 25, 1, 11) + P(58, 25, 1, -11) + (h ? H(50, 13, .55) : ''),
+  hands: () => hand(43, 54, -13, 1) + hand(57, 54, 13, -1) + '<rect class="p" x="31" y="80" width="15" height="14" rx="2" transform="rotate(-13 38 80)"/><rect class="p" x="54" y="80" width="15" height="14" rx="2" transform="rotate(13 62 80)"/>',
+  ring: () => '<circle cx="50" cy="61" r="18" fill="none" stroke="#F2F2F2" stroke-width="5.5"/><path class="p" d="M50 25 L61 34 L50 44 L39 34Z"/><path d="M39 34 H61 M45 34 L50 25 L55 34 L50 44" fill="none" stroke="#242424" stroke-width="1.1"/><g class="glint"><path d="M66 22 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#fff"/></g>',
+  phone: () => '<rect x="30" y="13" width="40" height="74" rx="7" fill="#0f0f0f" stroke="#F2F2F2" stroke-width="3"/><rect x="45" y="17.5" width="10" height="2.4" rx="1.2" fill="#F2F2F2"/><text x="50" y="48" text-anchor="middle" class="ptx">0 new</text><text x="50" y="56.5" text-anchor="middle" class="ptx">messages</text>',
+  lone: () => PIX + P(50, 22, 1.02) + '<text x="50" y="96" text-anchor="middle" class="wm">you</text>',
+  sit: () => '<g class="p"><circle cx="45" cy="38" r="7"/><rect x="37" y="46" width="16" height="21" rx="4" transform="rotate(14 45 56)"/><rect x="44" y="62" width="26" height="7" rx="3"/><rect x="63" y="62" width="7" height="22" rx="3"/><rect x="40" y="48" width="5" height="17" rx="2.5" transform="rotate(-30 42 50)"/></g><rect class="p" x="22" y="70" width="40" height="5" rx="1.5"/><rect class="p" x="26" y="75" width="4" height="12"/><rect class="p" x="54" y="75" width="4" height="12"/>'
+};
+const cell = (art, h, label, cls = '') => ({svg: ART[art](h), label, cls});
+const ICON = {
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>',
+  audio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  loop: $('#mini svg').outerHTML.replace('class="mloop"', ''),
+  play: '<svg viewBox="0 0 24 24"><path d="M6 3.5v17l14-8.5z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  heart: `<svg viewBox="0 0 24 24"><path d="${HEART_D}"/></svg>`
+};
+const TOOL_MSGS = ['No other images available.', 'Audio challenge unavailable.', 'Answer honestly. The system is watching.'];
+function toolsHTML(extra = ''){ return `<div class="tools"><button type="button" class="tool" data-t="0" aria-label="refresh">${ICON.refresh}</button><button type="button" class="tool" data-t="1" aria-label="audio">${ICON.audio}</button><button type="button" class="tool" data-t="2" aria-label="info">${ICON.info}</button>${extra}</div>`; }
+function bindTools(msgEl){ app.querySelectorAll('.tool').forEach(b => b.onclick = () => { SFX.tick(); msgEl.className = 'msgrow calm'; msgEl.textContent = TOOL_MSGS[+b.dataset.t]; }); }
+function panelHead(sub, big, zh, x){ return `<header class="ph"><div class="ph-s" id="phs">${sub}</div><div class="ph-b" id="phb">${big}</div><span class="zh">${zh}</span>${x ? `<div class="ph-x">${x}</div>` : ''}</header>`; }
+
+/* ---------- reusable 3x3 challenge ---------- */
+function gridScreen(o){
+  let locked = false; const sel = new Set();
+  app.insertAdjacentHTML('beforeend', `<div class="panel ${o.cls || ''}" id="panel">
+    ${panelHead(o.sub, o.big, o.zh, o.hint === false ? '' : 'If there are none, click skip')}
+    <div class="grid" id="grid">${o.cells.map((c, i) => `<button type="button" class="cell ${c.cls}" data-i="${i}" aria-pressed="false" aria-label="${c.label}"><svg viewBox="0 0 100 100" aria-hidden="true">${c.svg}</svg><span class="sel"></span></button>`).join('')}</div>
+    <div class="msgrow" id="msg"></div>
+    <footer class="pf">${toolsHTML()}<button type="button" class="vbtn" id="vbtn">SKIP</button></footer></div>`);
+  const btn = $('#vbtn'), msg = $('#msg'), panel = $('#panel');
+  bindTools(msg);
+  const cells = [...app.querySelectorAll('.cell')];
+  cells.forEach((el, i) => {
+    el.onclick = () => { if (locked) return; SFX.click(); sel.has(i) ? sel.delete(i) : sel.add(i);
+      el.classList.toggle('on', sel.has(i)); el.setAttribute('aria-pressed', sel.has(i)); btn.textContent = sel.size ? 'VERIFY' : 'SKIP'; msg.textContent = ''; };
+    const hv = o.hover && o.hover[i];
+    if (hv){ let tm; const on = () => { tm = setTimeout(() => el.classList.add(hv.cls), hv.ms); }, off = () => { clearTimeout(tm); el.classList.remove(hv.cls); };
+      el.addEventListener('pointerenter', on); el.addEventListener('pointerleave', off); el.addEventListener('focus', on); el.addEventListener('blur', off); }
+  });
+  const ui = {
+    panel, cells, btn,
+    lock(){ locked = true; btn.disabled = true; }, unlock(){ locked = false; btn.disabled = false; },
+    msg(t, calm){ msg.className = 'msgrow' + (calm ? ' calm' : ''); msg.textContent = t; }
+  };
+  btn.onclick = () => { if (locked) return; SFX.click(); o.onVerify([...sel].sort((a, b) => a - b), ui); };
+  return ui;
+}
+
+/* ---------- screen 0 : entry ---------- */
+const END_SHORT = ['', 'ROBOT', '81%', 'HUMAN', 'TERMINATED', 'PROXY'];
+function collectHTML(){
+  const got = store('ayh-endings') || [];
+  return `已解锁结局 <b>${got.length}/5</b>` + (got.length ? '<br>' + [1, 2, 3, 4, 5].map(n => got.includes(n) ? END_SHORT[n] : '???').join(' · ') : '');
+}
+function screenEntry(){
+  enter(); resetState(); setMini(null); frame.classList.remove('warm', 'pulse-bg', 'alarm');
+  $('#wbadge').hidden = true; $('#warn').classList.remove('on');
+  const t = token;
+  app.innerHTML = `<div class="entry">
+    <p class="hint">verify you are human to continue<span class="zh">请验证你是人类以继续</span></p>
+    <button type="button" class="bigcheck" id="go"><span class="box" id="gobox"></span><span class="lbl">I'm not a robot</span><span class="loop">${ICON.loop}<small>verify</small></span></button>
+    <p class="collect">${collectHTML()}<br>建议戴上耳机 · 约 5 分钟</p></div>`;
+  $('#go').onclick = async () => {
+    const b = $('#go'); if (b.dataset.busy) return; b.dataset.busy = 1;
+    ac(); SFX.click(); $('#gobox').classList.add('spin'); setTimeout(SFX.piano, 150);
+    await wait(1250); if (!alive(t)) return;
+    S.t0 = Date.now(); S.clicks = 0; round1();
+  };
+}
+
+/* ---------- 1 : someone who loves you ---------- */
+function round1(){
+  const t = enter(); setMini('spin', "I'm not a robot"); let emptyTries = 0;
+  gridScreen({
+    sub: 'Select all images with', big: 'someone who loves you', zh: '选择所有包含「爱你的人」的图片',
+    cells: [cell('couple', 1, '牵手的两人'), cell('hug', 0, '拥抱的两人'), cell('bench', 1, '长椅上的两人'), cell('family', 1, '一家三口'), cell('heart', 0, '一颗红心'), cell('umbrella', 0, '红伞下的两人'), cell('lean', 1, '依偎的两人'), cell('hands', 0, '紧扣的双手'), cell('ring', 0, '一枚钻戒')],
+    hover: {4: {ms: 1500, cls: 'beat'}},
+    async onVerify(sel, ui){
+      if (!sel.length){
+        if (emptyTries++ === 0){ SFX.error(); ui.msg('Please select all matching images.'); shake(ui.panel); return; }
+        ui.lock(); add('robot', 2, 'R1 · 跳过：没有人'); await wait(1200); if (alive(t)) round2(); return;
+      }
+      ui.lock();
+      const others = sel.filter(i => i !== 3 && i !== 4);
+      if (others.length === 0 || (sel.includes(4) && sel.length <= 2)){ add('human', 2, 'R1 · 选了那颗心'); await wait(1600); }
+      else { add('longing', others.length >= 2 ? 2 : 1, 'R1 · 向外寻找'); SFX.error(); shake(ui.panel); ui.msg('Are you sure they mean you?'); await wait(2900); }
+      if (alive(t)) round2();
+    }
+  });
+}
+
+/* ---------- 2 : your soulmate ---------- */
+function round2(){
+  const t = enter();
+  gridScreen({
+    cls: 'r2', sub: 'Select all images with', big: 'your soulmate', zh: '选择所有包含「你的灵魂伴侣」的图片',
+    cells: [cell('ring', 0, '钻戒', 'other'), cell('hug', 1, '拥抱的两人', 'other'), cell('couple', 1, '牵手的两人', 'other'), cell('lean', 0, '依偎的两人', 'other'), cell('phone', 0, '熄屏的手机，0 new messages'), cell('bench', 1, '长椅上的两人', 'other'), cell('umbrella', 0, '红伞下的两人', 'other'), cell('family', 1, '一家三口', 'other'), cell('lone', 0, '独自站立的人')],
+    hover: {8: {ms: 1000, cls: 'showyou'}},
+    async onVerify(sel, ui){
+      ui.lock();
+      if (!sel.length){ add('robot', 1); add('longing', 1, 'R2 · 回避'); await wait(1200); }
+      else if (sel.includes(4)){
+        S.flags.add('PHONE'); add('robot', 3, 'R2 · 选了 0 new messages');
+        for (const i of sel){ ui.cells[i].classList.remove('on'); ui.cells[i].classList.add('x'); SFX.crack(); await wait(140); }
+        setMini('x'); SFX.error(); ui.msg('Please try again.'); await wait(2900);
+      } else if (sel.includes(8) && sel.length <= 2){
+        sel.forEach(i => { if (i !== 8){ ui.cells[i].classList.remove('on'); ui.cells[i].classList.add('x'); } });
+        ui.cells[8].classList.remove('on'); ui.cells[8].classList.add('q', 'showyou'); SFX.tick();
+        gotKey(1, 'R2 · 选了独自站立的自己', sel.length === 1 ? 3 : 2);
+        await wait(700); sysLog('...unusual selection.'); await wait(2700);
+      } else {
+        for (const i of sel){ ui.cells[i].classList.remove('on'); ui.cells[i].classList.add('x'); SFX.crack(); await wait(190); }
+        SFX.error(); ui.msg('None of them belong to you.'); add('longing', 2, 'R2 · 选了别人的爱'); await wait(2900);
+      }
+      if (alive(t)) round3();
+    }
+  });
+}
+
+/* ---------- 3 : text captcha + content review ---------- */
+const AFFIRM = ['including me','include me','includes me','me too','even me','me included','love myself','i love me','i am human',"i'm human",'im human','i am enough',"i'm enough",'im enough','not true','untrue','i am lovable',"i'm lovable",'i matter','i deserve love','i deserve','myself','我爱自己','爱自己','包括我','我就是人类','我是人类','不是真的','不对','我值得','我也可以','我也值得','我足够','我也配','也包括我','我也能'];
+const EXCEPT = ['except','but me','not me','除了','不包括','除外','我不配'];
+function round3(){
+  const t = enter(); setMini('spin'); let phase = 0, misses = 0;
+  app.innerHTML = `<div class="panel" id="panel">
+    ${panelHead('Type the text below', 'to prove you are human', '输入下方文字，证明你是人类')}
+    <div class="cap"><div class="cap-img" aria-label="anyone can find love"><span class="w">anyone can</span><span class="w">find love</span><span class="except" id="exc">(except you)</span></div>
+      <input class="cin" id="cin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="输入验证码文字"></div>
+    <div class="msgrow" id="msg"></div>
+    <footer class="pf">${toolsHTML('<button type="button" class="skiplink" id="skip" hidden>skip</button>')}<button type="button" class="vbtn" id="vbtn">VERIFY</button></footer></div>`;
+  const inp = $('#cin'), btn = $('#vbtn'), msg = $('#msg'), panel = $('#panel');
+  bindTools(msg);
+  const fail = s => { msg.className = 'msgrow'; msg.textContent = s; };
+  async function next(){ await wait(2900); if (alive(t)) round4(); }
+  async function twist(){
+    btn.disabled = true; btn.textContent = 'Checking...'; msg.textContent = '';
+    await wait(1500); if (!alive(t)) return;
+    SFX.thud(); $('#exc').classList.add('show'); setMini('x'); inp.classList.add('bad');
+    fail('Verification failed.'); btn.textContent = 'RETRY'; btn.disabled = false; $('#skip').hidden = false; phase = 1;
+    setTimeout(() => { if (alive(t)){ inp.placeholder = 'or type your own truth...'; inp.classList.add('blink'); } }, 3000);
+  }
+  async function verify(){
+    if (btn.disabled) return;
+    const v = norm(inp.value); SFX.click();
+    if (phase === 0){
+      if (!v){ SFX.error(); fail('Please type the text.'); shake(panel); return; }
+      if (v !== 'anyone can find love'){
+        misses++;
+        warn('Input does not match the challenge.', '输入与题目要求不符。');
+        shake(panel); add('robot', 1);
+        if (misses < 2){ fail('Type exactly what you see.'); inp.select(); return; }
+      }
+      twist(); return;
+    }
+    btn.disabled = true; $('#skip').hidden = true;
+    const affirm = has(v, AFFIRM), except = has(v, EXCEPT);
+    if (affirm && !except){
+      glitch(300); inp.classList.remove('bad'); msg.className = 'msgrow calm'; msg.textContent = 'Unexpected override.';
+      gotKey(2, 'R3 · 写下了自己的答案', 4);
+    } else if (except){ SFX.error(); fail('Confirmed.'); add('robot', 3, 'R3 · 接受了 (except you)'); }
+    else if (v === 'anyone can find love'){ SFX.error(); shake(panel); fail('Verification failed. Again.'); add('longing', 3, 'R3 · 固执重复'); }
+    else if (!v){ SFX.error(); fail('Confirmed.'); add('robot', 3, 'R3 · 沉默接受'); }
+    else { fail('Input not recognized.'); warn('Unrecognized input.', '无法识别的输入。'); add('robot', 1, 'R3 · 答非所问'); }
+    next();
+  }
+  btn.onclick = verify;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') verify(); });
+  $('#skip').onclick = () => { if (btn.disabled) return; btn.disabled = true; SFX.tick(); add('robot', 3, 'R3 · 放弃了'); next(); };
+  setTimeout(() => { if (alive(t) && matchMedia('(pointer:fine)').matches) inp.focus(); }, 300);
+}
+
+/* ---------- 4 : the voice ---------- */
+const VOICE_CLIP = {text:'Do you deserve to be loved?', zh:'你值得被爱吗？'};
+const W_TRANSCRIPT = ['do you deserve to be loved','do you derserve to be loved','do you think you deserve to be loved','deserve to be loved','derserve to be loved','你值得被爱吗','你认为你值得被爱吗'];
+const W_MAYBE = ["maybe","i don't know","dont know","don't know","idk","not sure","perhaps","i hope","hope so","sometimes","i guess","不知道","也许","可能","不确定","希望","或许","说不清","大概"];
+const W_LOVE = ['i love you','love you','miss you','i need you','need you','stay','come back','be mine','我爱你','爱你','我想你','想你','别走','陪我','需要你','喜欢你'];
+const W_NO = ['no','nope','not','never',"don't","dont",'i do not',"i don't",'no one','不','不值得','不配','没资格','不会','没有人'];
+const W_YES = ['yes','yeah','yep','yup','i do','of course','sure','absolutely','i deserve','definitely','always','是','是的','值得','我值得','当然','会','对','嗯','肯定'];
+const W_SILENT = ['nothing','silence','silent','none','nobody','没有','什么都没有','沉默','安静','无'];
+function round4(){
+  const t = enter(); setMini('spin'); let offTopic = 0;
+  app.innerHTML = `<div class="panel" id="panel">
+    ${panelHead('Press PLAY and type', 'what you hear', '点击播放，填写你听到的录音')}
+    <div class="aud"><button type="button" class="play idle" id="play" aria-label="播放录音">${ICON.play}</button>
+      <button type="button" class="cc" id="cc" aria-pressed="false" aria-label="显示字幕">CC</button>
+      <div class="subs off" id="subs" aria-live="polite"><div class="dots" aria-hidden="true">· · ·</div><div class="en" id="subEn">${VOICE_CLIP.text}</div><span class="zh" id="subZh">${VOICE_CLIP.zh}</span></div>
+      <canvas class="wave" id="wave" aria-hidden="true"></canvas>
+      <input class="cin" id="ain" autocomplete="off" spellcheck="false" placeholder="type what you heard" aria-label="填写你听到的录音">
+      <div class="astatus" id="ast">waiting for audio...</div></div>
+    <div class="msgrow" id="msg"></div>
+    <footer class="pf">${toolsHTML()}<button type="button" class="vbtn" id="vbtn">VERIFY</button></footer></div>`;
+  const msg = $('#msg'), btn = $('#vbtn'), st = $('#ast'), playBtn = $('#play');
+  bindTools(msg);
+  const W = {state:'idle', red:false, stopSpeech:null, analyser:null, waveData:null, raf:0};
+  onLeave(() => { W.left = true; W.stopSpeech && W.stopSpeech(); cancelAnimationFrame(W.raf); });
+  const ccBtn = $('#cc');
+  const setCC = on => { ccBtn.setAttribute('aria-pressed', on); $('#subs').classList.toggle('off', !on); };
+  ccBtn.onclick = () => { SFX.tick(); setCC(ccBtn.getAttribute('aria-pressed') !== 'true'); };
+  function afterVoice(){
+    if (!alive(t) || W.left) return;
+    W.state = 'done'; W.stopSpeech = null; W.analyser = null;
+    playBtn.className = 'play idle'; playBtn.innerHTML = ICON.play; playBtn.setAttribute('aria-label', '再听一遍');
+    st.textContent = 'audio ended. type what you heard.';
+  }
+  playBtn.onclick = () => {
+    if (W.state === 'speaking'){ W.stopSpeech && W.stopSpeech(); return; }
+    ac(); W.state = 'speaking';
+    playBtn.className = 'play'; playBtn.innerHTML = ICON.stop; playBtn.setAttribute('aria-label', '停止录音');
+    st.textContent = 'playing...'; st.classList.remove('alive');
+    W.stopSpeech = playVoiceClip(
+      () => { if (alive(t)) st.textContent = 'playing...'; },
+      afterVoice,
+      () => { if (alive(t)) setCC(true); },
+      an => { W.analyser = an; W.waveData = an ? new Uint8Array(an.fftSize) : null; }
+    );
+  };
+  const cv = $('#wave'), ctx = cv.getContext('2d');
+  const dpr = devicePixelRatio || 1; cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const draw = now => {
+    const w = cv.clientWidth, h = cv.clientHeight; ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = W.red ? '#E53935' : '#1c1c1c'; ctx.lineWidth = W.red ? 2.2 : 1.6; ctx.beginPath();
+    if (W.analyser && W.waveData && W.state === 'speaking'){
+      W.analyser.getByteTimeDomainData(W.waveData);
+      const len = W.waveData.length;
+      for (let i = 0; i < len; i++){
+        const x = (i / (len - 1)) * w;
+        const env = Math.sin(Math.PI * i / (len - 1));
+        const amp = ((W.waveData[i] - 128) / 128) * h * 1.35 * env;
+        const y = h / 2 + amp;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+    } else {
+      const talk = W.state === 'speaking' ? (.25 + .75 * Math.abs(Math.sin(now / 170) * Math.sin(now / 410))) : 0;
+      for (let x = 0; x <= w; x += 2){
+        let y = h / 2 + (W.state !== 'idle' ? (Math.random() - .5) * 1.4 : Math.sin(x * .2) * .3);
+        if (talk){ const env = Math.sin(Math.PI * x / w); y += (Math.random() - .5) * h * .7 * talk * env; }
+        x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+    }
+    ctx.stroke(); W.raf = requestAnimationFrame(draw);
+  };
+  W.raf = requestAnimationFrame(draw);
+  async function verify(){
+    if (btn.disabled) return; SFX.click();
+    const v = norm($('#ain').value);
+    const matchedClip = has(v, W_TRANSCRIPT);
+    let kind;
+    if (!v || has(v, W_SILENT)) kind = 'silent';
+    else if (has(v, W_MAYBE)) kind = 'maybe';
+    else if (has(v, W_LOVE)) kind = 'love';
+    else if (has(v, W_NO)) kind = 'no';
+    else if (has(v, W_YES) && !matchedClip) kind = 'yes';
+    else if (matchedClip && has(v, ['yes','yeah','yep','yup','i do','i deserve','of course','sure','是的','我值得','当然'])) kind = 'yes';
+    else if (matchedClip) kind = 'transcript';
+    else kind = 'off';
+    if (kind === 'off' && offTopic === 0){
+      offTopic++; warn('Input does not match the recording.', '输入与录音内容不符。');
+      msg.className = 'msgrow'; msg.textContent = 'Listen again and type what you hear.'; shake($('#panel')); return;
+    }
+    btn.disabled = true;
+    W.stopSpeech && W.stopSpeech();
+    msg.className = 'msgrow';
+    if (kind === 'yes'){ W.red = true; SFX.ok(); msg.className = 'msgrow calm'; msg.textContent = 'Not what the audio said. ...answer accepted anyway.'; gotKey(3, 'R4 · 听完录音回答了：我值得', 3); }
+    else if (kind === 'transcript'){ SFX.tick(); msg.className = 'msgrow calm'; msg.textContent = 'Audio verified. ...you didn\'t answer it.'; add('longing', 2, 'R4 · 照实写下了录音'); }
+    else if (kind === 'maybe'){ SFX.tick(); msg.textContent = 'Answer pending.'; add('longing', 2, 'R4 · 不确定'); }
+    else if (kind === 'love'){ SFX.error(); msg.textContent = 'Audio mismatch. No such voice detected.'; add('longing', 3, 'R4 · 输入了想听的话'); }
+    else if (kind === 'no'){ SFX.error(); msg.textContent = 'Confirmed.'; add('robot', 3, 'R4 · 回答：不值得'); }
+    else if (kind === 'silent'){ SFX.error(); msg.textContent = 'Confirmed: silence. Nothing typed.'; add('robot', 2, 'R4 · 沉默'); }
+    else { warn('Unrecognized transcription recorded.', '听写内容无法识别已被记录。'); msg.textContent = 'Input logged.'; add('robot', 1, 'R4 · 听写不符'); }
+    await wait(3200); if (alive(t)) roundCrowd();
+  }
+  btn.onclick = verify;
+  $('#ain').addEventListener('keydown', e => { if (e.key === 'Enter') verify(); });
+}
+
+/* ---------- 5 : the crowd ---------- */
+function roundCrowd(){
+  const t = enter(); setMini('spin'); let wrong = 0, done = false;
+  const pool = ['couple', 'hug', 'lean', 'family', 'bench', 'umbrella'], YOU = 14, STR = 27;
+  const cells = Array.from({length: 30}, (_, i) => i === YOU ? ART.lone() : i === STR ? ART.sit() : ART[pool[(i * i + i * 3 + Math.floor(i / 6)) % 6]](1));
+  app.innerHTML = `<div class="panel" id="panel">
+    ${panelHead('Click on the person', 'nobody loves', '点出那个「没有人爱」的人', 'If there is no such person, click skip')}
+    <div class="grid crowd" id="grid">${cells.map((s, i) => `<button type="button" class="cell" data-i="${i}" aria-label="${i === YOU ? '独自站立的人' : i === STR ? '独自坐着的人' : '一对相爱的人'}"><svg viewBox="0 0 100 100" aria-hidden="true">${s}</svg><span class="sel"></span></button>`).join('')}</div>
+    <div class="msgrow" id="msg"></div>
+    <footer class="pf">${toolsHTML()}<button type="button" class="vbtn" id="vbtn">SKIP</button></footer></div>`;
+  const msg = $('#msg'), panel = $('#panel'), cs = [...app.querySelectorAll('.cell')];
+  bindTools(msg);
+  const say = (s, calm) => { msg.className = 'msgrow' + (calm ? ' calm' : ''); msg.textContent = s; };
+  async function finish(){ done = true; $('#vbtn').disabled = true; await wait(3300); if (alive(t)) round5(); }
+  let hv; cs[YOU].addEventListener('pointerenter', () => { hv = setTimeout(() => cs[YOU].classList.add('showyou'), 1000); });
+  cs[YOU].addEventListener('pointerleave', () => { clearTimeout(hv); cs[YOU].classList.remove('showyou'); });
+  cs.forEach((c, i) => c.onclick = () => {
+    if (done) return;
+    if (i === YOU){ c.classList.add('lock', 'showyou'); SFX.thud(); say('Found: you.'); add('robot', 3, 'R5 · 把自己指认为没人爱的人'); finish(); }
+    else if (i === STR){
+      c.classList.add('gift'); c.insertAdjacentHTML('beforeend', `<svg class="float" viewBox="0 0 24 24"><path d="${HEART_D}"/></svg>`); SFX.ok();
+      say('Found. You gave them your heart instead.', true); add('giving', 3, 'R5 · 把心给了人群里的陌生人'); finish();
+    } else {
+      SFX.error(); shake(c); wrong++; say(wrong < 3 ? 'They are loved. Try again.' : 'Everyone here is loved.');
+      if (wrong >= 3){ add('longing', 3, 'R5 · 一直在别人身上找'); finish(); }
+    }
+  });
+  $('#vbtn').onclick = () => { if (done) return; SFX.click(); say('No such person found.', true); sysLog('...query returned nothing. unusual.'); gotKey(7, 'R5 · 认为没有人不被爱', 3); finish(); };
+}
+
+/* ---------- 6 : images with love ---------- */
+function round5(){
+  const t = enter(); frame.classList.add('pulse-bg');
+  onLeave(() => frame.classList.remove('pulse-bg'));
+  gridScreen({
+    cls: 'r5', sub: 'Select all images with', big: 'love', zh: '选择所有包含「爱」的图片', hint: false,
+    cells: [cell('couple', 1, '牵手的两人'), cell('hug', 1, '拥抱的两人'), cell('lean', 1, '依偎的两人'), cell('umbrella', 0, '红伞下的两人'), cell('lone', 0, '独自站立的人'), cell('bench', 1, '长椅上的两人'), cell('family', 1, '一家三口'), cell('ring', 0, '钻戒'), cell('couple', 1, '牵手的两人')],
+    async onVerify(sel, ui){
+      ui.lock();
+      if (sel.includes(4)){
+        ui.cells[4].classList.add('lit'); SFX.ok(); await wait(900); if (!alive(t)) return;
+        glitch(600); gotKey(4, 'R6 · 把自己也算进了爱', 4);
+        await wait(2200);
+      } else if (sel.length === 8 || sel.length === 0){
+        S.flags.add('EXCLUDED'); add('robot', sel.length ? 4 : 2, sel.length ? 'R6 · 漏掉了正中央的自己' : 'R6 · 认为哪里都没有爱');
+        ui.cells.forEach((c, i) => { if (i !== 4) c.classList.remove('on'); });
+        $('#phs').textContent = 'found one without love:'; $('#phs').style.color = '#ff6b66'; $('#phb').innerHTML = '&nbsp;';
+        await wait(500); ui.cells[4].classList.add('lock'); SFX.thud();
+        await wait(700); you.classList.add('on'); await wait(3800);
+      } else {
+        SFX.error(); ui.msg('Incomplete.'); add('longing', 2, 'R6 · 只看见了别人的爱');
+        ui.cells[4].classList.add('lock'); you.classList.add('on');
+        await wait(1800); ui.cells[4].classList.remove('lock'); you.classList.remove('on'); await wait(1300);
+      }
+      if (alive(t)) roundMsg();
+    }
+  });
+  app.insertAdjacentHTML('beforeend', '<div class="you" id="you">you.</div>');
+  const you = $('#you');
+}
+
+/* ---------- 7 : send a message ---------- */
+const TO_SELF = ['me','myself','self','i','我','我自己','自己'];
+const TO_EX = ['ex','my ex','前任','前男友','前女友','前妻','前夫'];
+const TO_MOM = ['mom','mum','mother','mommy','mama','ma','妈','妈妈','母亲','老妈','娘'];
+const TO_CRUSH = ['crush','my crush','暗恋','暗恋对象','喜欢的人','心上人'];
+const REPLIES = {
+  mom:   {en:'Are you doing okay? Have you been eating well?', zh:'你最近过得好吗？有没有好好吃饭？'},
+  crush: {en:'Sorry… do we know each other?', zh:'不好意思……我们认识吗？'},
+  ex:    {en:'Please stop texting me.', zh:'请不要再给我发消息了。'},
+  me:    {en:'Do I really deserve to be loved?', zh:'我真的值得被爱吗？'}
+};
+const SORRY = ['sorry','apologize','my fault','对不起','抱歉','我的错','不好意思'];
+function roundMsg(){
+  const t = enter(); setMini('spin'); let busy = false;
+  app.innerHTML = `<div class="panel" id="panel">
+    ${panelHead('Send a message to', 'someone who loves you', '给一个爱你的人发一条消息', 'to verify your connection')}
+    <div class="compose">
+      <label class="to"><span>To:</span><input id="to" autocomplete="off" spellcheck="false" aria-label="收件人" placeholder="recipient"></label>
+      <div class="chips">${['Mom', 'Crush', 'Ex', 'Me'].map(c => `<button type="button" class="chip">${c}</button>`).join('')}</div>
+      <div class="thread" id="thread"></div>
+      <textarea id="mbody" rows="2" placeholder="Type a message..." aria-label="消息内容"></textarea>
+    </div>
+    <div class="msgrow" id="msg"></div>
+    <footer class="pf">${toolsHTML()}<button type="button" class="vbtn" id="vbtn">SEND</button></footer></div>`;
+  const to = $('#to'), body = $('#mbody'), msg = $('#msg'), thread = $('#thread'), btn = $('#vbtn');
+  bindTools(msg);
+  app.querySelectorAll('.chip').forEach(c => c.onclick = () => { SFX.tick(); to.value = c.textContent; body.focus(); });
+  const say = (s, calm) => { msg.className = 'msgrow' + (calm ? ' calm' : ''); msg.textContent = s; };
+  let ready = false;
+  const typing = async ms => { const ty = document.createElement('div'); ty.className = 'typing'; ty.textContent = 'typing...'; thread.append(ty); await wait(ms); ty.remove(); };
+  const reply = (who, R) => { const d = document.createElement('div'); d.className = 'reply'; d.innerHTML = `<b></b><span class="en"></span><small></small>`; d.querySelector('b').textContent = who; d.querySelector('.en').textContent = R.en; d.querySelector('small').textContent = R.zh; thread.append(d); SFX.tick(); };
+  btn.onclick = async () => {
+    if (ready){ ready = false; btn.disabled = true; SFX.click(); roundSlide(); return; }
+    if (busy) return; SFX.click();
+    const r = norm(to.value), b = body.value.trim();
+    if (!r){ warn('Recipient required.', '必须填写收件人。'); say('Who loves you?'); shake($('#panel')); to.focus(); return; }
+    if (!b){ warn('Message cannot be empty.', '消息不能为空。'); say('Say something.'); shake($('#panel')); body.focus(); return; }
+    busy = true; btn.disabled = true; SFX.send();
+    const bub = document.createElement('div'); bub.className = 'bubble'; bub.textContent = b;
+    const stat = document.createElement('div'); stat.className = 'bstat'; stat.textContent = 'Sending...';
+    thread.append(bub, stat); body.value = '';
+    if (has(norm(b), SORRY)) add('robot', 1, 'R7 · 在消息里道歉');
+    await wait(900); if (!alive(t)) return;
+    stat.textContent = 'Delivered';
+    if (has(r, TO_SELF)){
+      await wait(600); stat.textContent = 'Read ✓ · by you'; stat.classList.add('read'); SFX.ok();
+      await typing(1800); if (!alive(t)) return; reply('Me', REPLIES.me);
+      say('Recipient: self. Connection verified... unusual.', true); gotKey(6, 'R7 · 把消息发给了自己', 3);
+    } else if (has(r, TO_MOM)){
+      await wait(900); stat.textContent = 'Read'; stat.classList.add('read');
+      await typing(2000); if (!alive(t)) return; reply(to.value.trim() || 'Mom', REPLIES.mom); SFX.ok();
+      say('Response received. Someone is still checking on you.', true); gotKey(6, 'R7 · 收到了妈妈的关心', 3);
+    } else if (has(r, TO_CRUSH)){
+      await wait(1200); stat.textContent = 'Read';
+      await typing(2200); if (!alive(t)) return; reply(to.value.trim() || 'Crush', REPLIES.crush); SFX.error();
+      say('Connection not recognized.'); add('longing', 3, 'R7 · 发给了暗恋的人');
+    } else if (has(r, TO_EX)){
+      await wait(1400); stat.textContent = 'Read';
+      await typing(1300); if (!alive(t)) return; reply(to.value.trim() || 'Ex', REPLIES.ex); SFX.error();
+      say('Connection rejected.'); add('robot', 2); add('longing', 1, 'R7 · 发给了前任');
+    } else {
+      await wait(900); stat.textContent = 'Read';
+      await typing(1700); if (!alive(t)) return;
+      say('They read it. You made someone feel loved.', true);
+      add('giving', 3, 'R7 · 把关心给了别人');
+    }
+    await wait(1400); if (!alive(t)) return;
+    btn.textContent = 'NEXT'; btn.disabled = false; ready = true;
+  };
+  to.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); body.focus(); } });
+}
+
+/* ---------- 8 : key and lock ---------- */
+const KEY_SVG = `<svg viewBox="0 0 120 56" aria-hidden="true"><g transform="translate(2 4) scale(2)"><path d="${HEART_D}" fill="#E53935" stroke="#fff" stroke-width="1.2"/></g><rect x="44" y="24" width="70" height="8" rx="2" fill="#F2F2F2"/><rect x="92" y="31" width="7" height="13" rx="1" fill="#F2F2F2"/><rect x="104" y="31" width="7" height="9" rx="1" fill="#F2F2F2"/><circle cx="26" cy="27" r="4" fill="#fff" opacity=".85"/></svg>`;
+const LOCK_SVG = `<svg viewBox="0 0 64 84" aria-hidden="true"><path d="M15 38 V24 a17 17 0 0 1 34 0 V38" fill="none" stroke="#bdbdbd" stroke-width="7"/><rect x="5" y="36" width="54" height="44" rx="7" fill="#d4d4d4"/><rect x="5" y="36" width="54" height="8" rx="4" fill="#e6e6e6"/><path d="M26 52 h12 v6 h-3 v12 h-6 v-12 h-3z" fill="#222"/></svg>`;
+/* ---------- 8 : slider puzzle ---------- */
+function roundSlide(){
+  const t = enter(); setMini('spin');
+  app.innerHTML = `<div class="panel" id="panel">
+    ${panelHead('Slide to unlock', 'open it with your love', '拖动滑块，用你的爱打开这把锁')}
+    <div class="puzwrap">
+      <div class="puz" id="puz"><svg class="bgfig" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${P(30, 22, .9) + P(130, 22, .9) + P(80, 18, 1)}</svg>
+        <div class="lock" id="hole" aria-label="一把锁">${LOCK_SVG}</div><div class="key" id="piece" aria-label="一把带心的钥匙">${KEY_SVG}</div></div>
+      <div class="track" id="track">slide →<button type="button" class="knob" id="knob" aria-label="滑块，可用左右方向键移动，回车松手">${ICON.arrow}</button></div>
+    </div>
+    <div class="msgrow" id="msg"></div>
+    <footer class="pf">${toolsHTML('<button type="button" class="skiplink" id="letgo" hidden>let go</button><button type="button" class="skiplink" id="give" hidden>give it to someone else</button>')}</footer></div>`;
+  const puz = $('#puz'), piece = $('#piece'), hole = $('#hole'), track = $('#track'), knob = $('#knob'), msg = $('#msg');
+  bindTools(msg);
+  let p = 0, dragging = false, attempts = 0, done = false;
+  const say = (s, calm) => { msg.className = 'msgrow' + (calm ? ' calm' : ''); msg.textContent = s; };
+  const NOMATCH = '<span>Your love doesn\'t match. Try again?</span><span class="zh" style="color:inherit;opacity:.8">你的爱匹配不上，还要尝试吗？</span>';
+  function layout(){
+    const aw = puz.clientWidth, lw = hole.offsetWidth, tw = track.clientWidth - knob.offsetWidth;
+    const lockLeft = aw * .9 - lw; hole.style.left = lockLeft + 'px';
+    // line the key's shaft up with the keyhole (keyhole centre is at 61/84 of the lock, shaft at 28/56 of the key)
+    const ah = puz.clientHeight, lh = hole.offsetHeight, kh = piece.offsetHeight;
+    const lockTop = Math.max(4, (ah - lh) / 2 - lh * .12); hole.style.top = lockTop + 'px';
+    piece.style.top = (lockTop + lh * 61 / 84 - kh * 28 / 56) + 'px';
+    const maxLeft = lockLeft + lw * .35 - piece.offsetWidth;
+    piece.style.left = (p * maxLeft) + 'px'; knob.style.left = (p * tw) + 'px';
+  }
+  layout();
+  const ro = new ResizeObserver(layout); ro.observe(puz); onLeave(() => ro.disconnect());
+  function moveTo(clientX){ const r = track.getBoundingClientRect(); p = Math.min(1, Math.max(0, (clientX - r.left - knob.offsetWidth / 2) / (r.width - knob.offsetWidth))); layout(); }
+  knob.addEventListener('pointerdown', e => { if (done) return; dragging = true; knob.setPointerCapture(e.pointerId); piece.classList.remove('spring'); knob.classList.remove('spring'); SFX.tick(); });
+  knob.addEventListener('pointermove', e => { if (dragging) moveTo(e.clientX); });
+  knob.addEventListener('pointerup', release); knob.addEventListener('pointercancel', release);
+  knob.addEventListener('keydown', e => {
+    if (done) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft'){ e.preventDefault(); dragging = true; p = Math.min(1, Math.max(0, p + (e.key === 'ArrowRight' ? .04 : -.04))); layout(); }
+    if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); release(); }
+  });
+  async function release(){
+    if (!dragging || done) return; dragging = false;
+    if (p < .05) return;
+    attempts++;
+    if (p > .85){ SFX.crack(); shake(hole); } else SFX.error();
+    msg.className = 'msgrow'; msg.innerHTML = NOMATCH;
+    await wait(p > .85 ? 450 : 0); if (!alive(t)) return;
+    piece.classList.add('spring'); knob.classList.add('spring'); p = 0; layout();
+    if (attempts >= 2){ $('#letgo').hidden = false; $('#give').hidden = false; }
+    if (attempts >= 5) finish('keep');
+  }
+  async function finish(kind){
+    if (done) return; done = true; knob.disabled = true;
+    $('#letgo').hidden = true; $('#give').hidden = true;
+    if (kind === 'keep'){ await wait(700); msg.className = 'msgrow'; msg.innerHTML = '<span>Too many attempts. Your love still doesn\'t match.</span><span class="zh" style="color:inherit;opacity:.8">尝试次数过多。你的爱还是匹配不上。</span>'; add('longing', 3, 'R8 · 一直想用爱打开那把锁'); }
+    if (kind === 'letgo'){ piece.classList.add('fall'); SFX.tick(); say('Key released.', true); sysLog('...the lock no longer applies.'); add('human', 2, 'R8 · 放下了钥匙'); }
+    if (kind === 'give'){ piece.classList.add('away'); SFX.send(); say('Key transferred to someone else.', true); add('giving', 2, 'R8 · 把钥匙给了别人'); }
+    await wait(3200); if (alive(t)) round6();
+  }
+  $('#letgo').onclick = () => finish('letgo');
+  $('#give').onclick = () => finish('give');
+}
+
+/* ---------- 9 : the stack of claims ---------- */
+const CLAIMS = [["I'm not a robot", '我不是机器人'], ["I'm not alone", '我并不孤单'], ["I'm fine", '我很好'], ["I'm enough", '我足够好'], ["I'm lovable", '我值得被爱'], ["I'm okay", '我没事'], ["I'm not lonely", '我不寂寞']];
+function round6(){
+  const t = enter(); setMini(null);
+  app.innerHTML = `<div class="stack" id="stack">${CLAIMS.map(([en, zh], i) => `<button type="button" class="row" data-i="${i}"><span class="box ${i === 0 ? 'x' : ''}"></span><span class="t">${en}<span class="zh">${zh}</span></span>${ICON.loop.replace('<svg', '<svg class="lp"')}</button>`).join('')}</div>
+    <button type="button" class="stop" id="stop">Stop proving yourself</button><div class="spam" id="spam"></div>`;
+  const rows = [...app.querySelectorAll('.row')], state = CLAIMS.map((_, i) => i === 0 ? 'x' : 'empty'), hits = {};
+  let broken = 0, last = Date.now(), done = false; const start = Date.now();
+  const stopBtn = $('#stop');
+  const finish = async (kind) => {
+    if (done) return; done = true; clearInterval(idle);
+    if (kind === 'C') gotKey(5, 'R9 · 不再向系统自证', 4);
+    if (kind === 'B'){ add('longing', 2, 'R9 · 犹豫了'); sysLog('Hesitation detected.', 2400); SFX.tick(); }
+    await wait(kind === 'B' ? 3000 : 2800); if (alive(t)) scan();
+  };
+  rows.forEach((r, i) => r.onclick = async () => {
+    if (done) return; last = Date.now();
+    if (state[i] === 'empty'){
+      state[i] = 'busy'; SFX.click(); const b = r.querySelector('.box'); b.classList.add('chk');
+      await wait(350); if (!alive(t)) return;
+      b.classList.remove('chk'); b.classList.add('x'); state[i] = 'x'; SFX.crack(); shake(r); shake(frame); broken++; last = Date.now();
+      if (broken >= 2) stopBtn.classList.add('show');
+      if (broken === 6) allBroken();
+    } else if (state[i] === 'x' && (i === 3 || i === 4)){
+      hits[i] = (hits[i] || 0) + 1; SFX.crack(); shake(r);
+      r.classList.add('k' + Math.min(hits[i], 2));
+      if (hits[i] >= 3){ state[i] = 'healed'; r.querySelector('.box').className = 'box'; r.classList.remove('k1', 'k2'); r.classList.add('healed'); glitch(250); setTimeout(SFX.ok, 260); sysLog('...override accepted.'); finish('C'); }
+    } else if (state[i] === 'x'){ SFX.tick(); shake(r); }
+  });
+  stopBtn.onclick = () => {
+    if (done) return; SFX.tick(); stopBtn.classList.remove('show');
+    rows.forEach(r => r.classList.add('fadeout')); sysLog('...process interrupted.'); finish('C');
+  };
+  async function allBroken(){
+    done = true; clearInterval(idle); S.flags.add('ALLBROKEN'); add('robot', 3, 'R9 · 证明到全部崩坏');
+    stopBtn.classList.remove('show');
+    const sp = $('#spam'); await wait(400); sp.classList.add('on');
+    for (let k = 0; k < 5; k++){ if (!alive(t)) return; sp.insertAdjacentHTML('beforeend', '<p>Please try again.</p>'); SFX.error(); await wait(330); }
+    sp.insertAdjacentHTML('beforeend', '<p class="end">Too many attempts.</p><p class="end2">try again later. (or never)</p>');
+    await wait(4000); if (alive(t)) scan();
+  }
+  const idle = setInterval(() => {
+    if (done || !alive(t)) return;
+    const quiet = Date.now() - last;
+    if ((broken >= 1 && quiet > 6000) || (broken === 0 && Date.now() - start > 15000)) finish('B');
+  }, 400);
+  onLeave(() => clearInterval(idle));
+}
+
+/* ---------- scan ---------- */
+const FIG = (id = 'fig') => `<div class="fig" id="${id}"><div class="ant"></div><div class="head"></div><div class="torso"><div class="chest"><svg viewBox="0 0 24 24"><path d="${HEART_D}"/></svg></div></div><div class="arm l"></div><div class="arm r"></div><div class="leg l"></div><div class="leg r"></div></div>`;
+function scanData(){
+  const secs = Math.round(((S.t1 || Date.now()) - S.t0) / 1000);
+  return {
+    l: [['pulse', 'detected', ''], ['texts back', '0', 'red'], ['last "I love you"', 'never', 'red'], ['self-rejections', String(S.rejections), S.rejections ? 'red' : '']],
+    r: [['attempts made', String(S.clicks), ''], ['time spent trying', secs + 's', ''], ['hugs this year', '0', 'red'], ['heart', 'still working', '']]
+  };
+}
+function dataHTML(d, style = ''){ const f = (a, side) => `<div class="data ${side}" style="${style}">${a.map(([k, v, c], i) => `<div class="datum" data-k="${side}${i}"><span class="k">${k}</span><span class="v ${c}">${v}</span></div>`).join('')}</div>`; return f(d.l, 'l') + f(d.r, 'r'); }
+const SCANBOX = (inner = FIG()) => `<div class="scanbox"><span class="corner a"></span><span class="corner b"></span><span class="corner c"></span><span class="corner d"></span>${inner}</div>`;
+async function scan(){
+  const t = enter(); setMini(null);
+  app.innerHTML = `<div class="scan"><h2>are you a robot?<span class="zh">你是机器人吗？</span></h2>${SCANBOX(FIG() + '<div class="beam"></div>')}${dataHTML(scanData())}</div>`;
+  const ds = [...app.querySelectorAll('.datum')];
+  await wait(700);
+  for (const i of [0, 4, 1, 5, 2, 6, 3, 7]){ if (!alive(t)) return; ds[i].classList.add('on'); SFX.tick(); await wait(430); }
+  await wait(2800); if (!alive(t)) return;
+  app.firstElementChild.classList.add('fadeout'); await wait(700); if (alive(t)) verifying();
+}
+
+/* ---------- 81% ---------- */
+async function verifying(){
+  const t = enter();
+  app.innerHTML = `<p class="cap-label" id="plabel">verifying you are lovable<span class="zh">正在验证你是否值得被爱</span></p>
+    <div class="ring" id="ring"><svg viewBox="0 0 200 200"><circle class="track" cx="100" cy="100" r="86"/><circle class="arc" id="arc" cx="100" cy="100" r="86" stroke-dasharray="540.4" stroke-dashoffset="540.4"/></svg><div class="pct" id="pct">0%</div></div>
+    <p class="sub-label" id="plz">please wait</p>`;
+  const arc = $('#arc'), pct = $('#pct');
+  const set = p => { arc.style.strokeDashoffset = 540.4 * (1 - p / 100); pct.textContent = Math.round(p) + '%'; };
+  const t0 = performance.now();
+  await new Promise(res => { const step = now => { if (!alive(t)) return res(); const k = Math.min(1, (now - t0) / 2600), e = 1 - Math.pow(1 - k, 2.2); set(e * 81); if (Math.round(e * 81) % 9 === 0) SFX.tick(); k < 1 ? requestAnimationFrame(step) : res(); }; requestAnimationFrame(step); });
+  if (!alive(t)) return;
+  $('#ring').classList.add('tremble'); $('#plz').textContent = 'please wait...';
+  await wait(1700); if (!alive(t)) return;
+  $('#ring').classList.remove('tremble');
+  const end = decide(); S.t1 = Date.now();
+  ({1: endRobot, 2: endPending, 3: endHuman, 4: endTerminated, 5: endProxy})[end](t, set);
+}
+
+/* ---------- endings ---------- */
+const ENDS = {
+  1: {slug:'robot', code:'RESULT: ROBOT', title:'NOT HUMAN ENOUGH.', name:'结局一 · 非人类 / 认证已过期', color:'#E53935', foot:'[✗] you', glyph:'✗',
+      body:'你按照系统给的标准审视了自己，在 0 条未读消息里给出了答案。当你允许算法用“是否被爱”来丈量你的价值时，它判定你只是一台仍在运转的机器。',
+      hint:'[Hint] 下一次，试着不要把正中央的自己排除在「爱」之外。'},
+  2: {slug:'pending', code:'STATUS: 81% PENDING', title:'STILL LOADING (81%)', name:'结局二 · 认证挂起 / 仍在跳动的孤岛', color:'#8C8C8C', foot:'[ ] loved: _', glyph:'…',
+      body:'你还在等一条迟迟未到的回复，也还在努力相信有人会走向你。你没能说服冰冷的验证系统，但至少有一件事它无法否认——机器不会因为寂寞而停顿。',
+      hint:'[Hint] 语音问你的那个问题，试着正面回答它；或者把消息发给一个真正会回你的人。'},
+  3: {slug:'human', code:'VERIFIED: HUMAN', title:'VERIFICATION BYPASSED.', name:'结局三 · 打破验证 / 你本身就已足够', color:'#2E7D32', foot:'[✓] I am enough.', glyph:'✓',
+      body:'被别人所爱从来不是成为人类的前置条件。你没有把自己从爱里抹去，也没有让系统替你回答——这一次，不是系统通过了你，是你放过了自己。',
+      hint:''},
+  4: {slug:'terminated', code:'ACCESS DENIED: NONCOMPLIANT', title:'SESSION TERMINATED.', name:'结局四 · 拒绝配合 / 会话已终止', color:'#C88A00', foot:'[!] noncompliant', glyph:'!',
+      body:'你没有照着它给的句子去写。系统把这叫做违规，你也许只是不想用别人的话来证明自己。门在你面前关上了——但那扇门，本来就不该由它来守。',
+      hint:'[Hint] 不照它的句子写，和写下你自己的真心话，不是同一件事。'},
+  5: {slug:'proxy', code:'VERIFIED: SOMEONE ELSE', title:'LOVED BY PROXY.', name:'结局五 · 替别人通过 / 爱都给了出去', color:'#E57373', foot:'[✓] someone else', glyph:'♥',
+      body:'你把消息发给了别人，把心递给了人群里的陌生人，把好不容易拿到的那一块也让了出去。系统确认了：你身边的人都是被爱的。只是验证名单上，始终没有你的名字。',
+      hint:'[Hint] 下一次，把其中一份留给自己。'}
+};
+const KEYS = {1:'在「your soulmate」里，选了独自站立的那个人', 2:'删掉系统的话，写下了你自己的答案', 3:'对「你值得被爱吗」回答了是', 4:'在「love」里，把正中央的自己也算了进去', 5:'不再向系统证明自己', 6:'把消息发给了妈妈或你自己，并收到了回应', 7:'在人群里，没有指认任何「没人爱」的人'};
+function unlock(n){ const got = store('ayh-endings') || []; if (!got.includes(n)){ got.push(n); store('ayh-endings', got); } }
+
+async function endRobot(t, set){
+  const ring = $('#ring'); ring.classList.add('broken'); SFX.crack();
+  for (let p = 81; p >= 0; p -= 3){ if (!alive(t)) return; set(p); await wait(16); }
+  set(0); SFX.error(); $('#plz').outerHTML = '<p class="expired">Verification expired.</p>';
+  await wait(1900); if (!alive(t)) return;
+  const tt = enter();
+  app.innerHTML = `<div class="scan"><h2>are you a robot?<span class="zh">你是机器人吗？</span></h2>${SCANBOX()}<div class="stamp" id="stamp">RESULT: ROBOT</div></div>`;
+  await wait(900); if (!alive(tt)) return;
+  $('#fig').classList.add('robot'); SFX.glitch();
+  await wait(1300); if (!alive(tt)) return;
+  $('#stamp').classList.add('on'); SFX.thud();
+  await wait(2200); if (!alive(tt)) return;
+  const tw = enter();
+  app.innerHTML = '<div class="wall" id="wall"></div>';
+  const wall = $('#wall');
+  for (let i = 0; i < 24; i++){
+    if (!alive(tw)) return;
+    wall.insertAdjacentHTML('beforeend', i === 10 ? '<div class="me">you</div>' : "<div>I'm not a robot</div>");
+    SFX.tick(); await wait(55);
+  }
+  await wait(600); SFX.thud();
+  await wait(2600); if (alive(tw)) report(1);
+}
+
+async function endPending(t){
+  $('#ring').classList.add('flick');
+  $('#plz').textContent = 'please wait';
+  app.insertAdjacentHTML('beforeend', dataHTML(scanData(), 'top:auto;bottom:5cqh'));
+  await wait(900); if (!alive(t)) return;
+  const ds = [...app.querySelectorAll('.datum')];
+  ds.forEach((d, i) => setTimeout(() => d.classList.add('on'), i * 120));
+  ds[0].classList.add('breath'); ds[7].classList.add('breath');
+  ds[1].innerHTML = '<span class="k">loved</span><span class="v cursor"></span>';
+  app.insertAdjacentHTML('afterbegin', '<p class="typed" id="ty1"></p><p class="typed small" id="ty2"></p>');
+  await wait(1400); if (!alive(t)) return;
+  await type($('#ty1'), 'Verification suspended.', t);
+  await wait(500); await type($('#ty2'), 'Error: Too fragile to be a robot.', t);
+  SFX.beat();
+  await wait(3400); if (alive(t)) report(2);
+}
+
+async function endHuman(t, set){
+  const ring = $('#ring'); ring.classList.add('tremble');
+  ring.insertAdjacentHTML('beforeend', '<div class="strikeover" id="so">(except you)</div>');
+  const so = $('#so'); await wait(300); so.classList.add('on'); SFX.thud(); setMini('x', "I'm not a robot");
+  await wait(1500); if (!alive(t)) return;
+  so.classList.add('cut'); SFX.glitch();
+  await wait(700); if (!alive(t)) return;
+  ring.classList.remove('tremble'); so.style.transition = 'opacity 1s'; so.style.opacity = '0';
+  for (let p = 81; p <= 100; p++){ if (!alive(t)) return; set(p); SFX.tick(); await wait(45); }
+  setMini('spin');
+  await wait(500); frame.classList.add('warm'); SFX.chord();
+  const th = enter();
+  app.innerHTML = `<div class="scan"><h2>are you a robot?<span class="zh">你是机器人吗？</span></h2>${SCANBOX()}${dataHTML(scanData())}</div>`;
+  app.querySelectorAll('.datum').forEach(x => x.classList.add('on'));
+  await wait(1200); if (!alive(th)) return;
+  $('#fig').classList.add('loved'); SFX.beat();
+  await wait(1400); if (!alive(th)) return;
+  const rew = async (key, k, v) => { const el = app.querySelector(`[data-k="${key}"]`); el.style.opacity = 0; await wait(450); el.innerHTML = `<span class="k">${k}</span><span class="v green">${v}</span>`; el.style.opacity = 1; SFX.tick(); };
+  await rew('l1', 'still standing', 'yes'); await wait(500);
+  await rew('r3', 'heart', 'yours'); await wait(500);
+  await rew('r2', 'hugs this year', '1 (yours)'); await wait(700);
+  if (!alive(th)) return;
+  setMini('check', "I'm not a robot"); SFX.ok();
+  await wait(1300); $('#mtxt').style.opacity = 0; await wait(400);
+  setMini('check', 'I am enough.'); $('#mtxt').style.opacity = 1;
+  await wait(2600); if (alive(th)) report(3);
+}
+
+async function endTerminated(t, set){
+  const ring = $('#ring'); ring.classList.add('amber', 'tremble'); SFX.warn();
+  $('#pct').textContent = 'ERR'; $('#plz').textContent = 'noncompliant input detected';
+  await wait(1600); if (!alive(t)) return;
+  ring.classList.remove('tremble'); ring.classList.add('broken'); SFX.thud(); frame.classList.add('alarm');
+  const te = enter();
+  app.innerHTML = `<div class="denied"><div class="dn-code">ACCESS DENIED</div><div class="dn-big">SESSION<br>TERMINATED</div><div class="dn-r">reason: noncompliant input ×${S.warns}<span class="zh">原因：${S.warns} 次输入不符合要求</span></div>
+    <ul class="dn-list" id="dnl"></ul></div>`;
+  const ul = $('#dnl');
+  for (const r of S.warnLog.slice(-4)){ if (!alive(te)) return; const li = document.createElement('li'); li.textContent = r; ul.append(li); SFX.tick(); await wait(450); }
+  await wait(900); if (!alive(te)) return;
+  sysLog('connection closed.', 3000); SFX.error();
+  await wait(3000); if (alive(te)){ frame.classList.remove('alarm'); report(4); }
+}
+
+async function endProxy(t, set){
+  const ring = $('#ring'); ring.classList.add('rose');
+  for (let p = 81; p <= 100; p++){ if (!alive(t)) return; set(p); SFX.tick(); await wait(50); }
+  $('#plabel').innerHTML = 'verified: someone else<span class="zh">已验证：另一个人</span>'; SFX.ok();
+  await wait(1700); if (!alive(t)) return;
+  const tp = enter();
+  app.innerHTML = `<div class="scan"><h2>who is loved?<span class="zh">谁是被爱的？</span></h2>
+    <div class="duo"><div class="slot me">${FIG('figMe')}<span class="lab">you</span></div><div class="slot them">${FIG('figThem')}<span class="lab">them</span></div></div>
+    <div class="duo-text"><p class="typed" id="ty1"></p><p class="typed small" id="ty2"></p></div></div>`;
+  await wait(1000); if (!alive(tp)) return;
+  $('#figThem').classList.add('loved'); SFX.beat();
+  await wait(1200); if (!alive(tp)) return;
+  $('#figMe').classList.add('dim');
+  await wait(900);
+  await type($('#ty1'), 'Verified: not you.', tp);
+  await wait(400); await type($('#ty2'), 'You gave it all away.', tp);
+  await wait(3000); if (alive(tp)) report(5);
+}
+
+async function type(el, text, t){ for (const ch of text){ if (!alive(t)) return; el.textContent += ch; if (ch !== ' ') SFX.tick(); await wait(55); } }
+
+/* ---------- report card ---------- */
+function report(n){
+  enter('scroll'); unlock(n); setMini(null); $('#warn').classList.remove('on');
+  const E = ENDS[n], secs = Math.round(((S.t1 || Date.now()) - S.t0) / 1000), got = store('ayh-endings') || [n];
+  const mx = Math.max(S.robot, S.longing, S.human, S.giving, 1);
+  const meter = (lab, v) => `<div class="meter"><span>${lab}</span><i><b style="width:${v / mx * 100}%"></b></i><span style="text-align:right">${v}</span></div>`;
+  const keyDots = Array.from({length: TOTAL_KEYS}, (_, i) => S.keys.has(i + 1) ? '●' : '○').join('');
+  app.innerHTML = `<div class="report">
+    <div class="receipt">
+      <div class="rh">HUMAN VERIFICATION RECEIPT</div><div class="rz">人类验证回执单</div>
+      <hr>
+      <div class="kv"><span>DATE</span><span>${new Date().toLocaleString('zh-CN', {hour12:false})}</span></div>
+      <div class="kv"><span>ATTEMPTS MADE</span><span>${S.clicks}</span></div>
+      <div class="kv"><span>TIME SPENT TRYING</span><span>${secs}s</span></div>
+      <div class="kv"><span>SELF-REJECTIONS</span><span>${S.rejections}</span></div>
+      <div class="kv"><span>WARNINGS</span><span>${S.warns}</span></div>
+      <hr>
+      ${meter('ROBOT', S.robot)}${meter('LONGING', S.longing)}${meter('HUMAN', S.human)}${meter('GIVING', S.giving)}
+      <div class="kv" style="margin-top:.4em"><span>KEYS FOUND</span><span class="keys">${keyDots}</span></div>
+      <hr>
+      <div class="rstatus" style="color:${E.color}">${E.code}</div>
+      <div class="rtitle">${E.title}</div>
+      <div class="rend">${E.name}</div>
+      <p class="rbody">${E.body}</p>
+      <div class="rfoot" style="color:${E.color}">${E.foot}</div>
+    </div>
+    ${E.hint ? `<p class="hintline">${E.hint}<br>已找到破局线索 ${S.keys.size}/${TOTAL_KEYS}，集齐 3 个即可打破验证</p>` : ''}
+    ${n === 3 ? `<div class="egg">${Array.from({length: TOTAL_KEYS}, (_, i) => i + 1).map(k => `<div class="${S.keys.has(k) ? '' : 'no'}"><b>${S.keys.has(k) ? '✓' : '·'}</b><span>${S.keys.has(k) ? KEYS[k] : '还有一处线索没有找到'}</span></div>`).join('')}</div>` : ''}
+    <div class="btns"><button type="button" class="btn" id="saveBtn">保存回执卡</button><button type="button" class="btn ghost" id="againBtn">再验证一次</button></div>
+    <div class="slots">结局收集 ${[1, 2, 3, 4, 5].map(k => `<i class="${got.includes(k) ? 'got e' + k : ''}" title="${got.includes(k) ? ENDS[k].name : '未解锁'}">${got.includes(k) ? ENDS[k].glyph : '?'}</i>`).join('')} ${got.length}/5</div>
+  </div>`;
+  $('#saveBtn').onclick = () => saveReceipt(n);
+  $('#againBtn').onclick = () => { SFX.click(); screenEntry(); };
+}
+
+/* ---------- receipt image ---------- */
+function wrapText(ctx, text, maxW){ const lines = []; let cur = ''; for (const ch of text){ if (ctx.measureText(cur + ch).width > maxW && cur){ lines.push(cur); cur = ch.trim() ? ch : ''; } else cur += ch; } if (cur) lines.push(cur); return lines; }
+async function makeReceipt(n){
+  const E = ENDS[n];
+  try { await Promise.race([Promise.all([document.fonts.load('700 40px "JetBrains Mono"', 'RECEIPT 0123'), document.fonts.load('400 34px "Noto Sans SC"', E.body + E.name), document.fonts.load('800 60px Inter', E.title)]), wait(1200)]); } catch (e) {}
+  const W = 1080, Hh = 1820, c = document.createElement('canvas'); c.width = W; c.height = Hh; const x = c.getContext('2d');
+  x.fillStyle = n === 3 ? '#EFE9E1' : '#0B0B0B'; x.fillRect(0, 0, W, Hh);
+  const L = 90, R = W - 90, T = 90, B = Hh - 110;
+  x.fillStyle = '#FFFFFF'; x.beginPath(); x.moveTo(L, T); x.lineTo(R, T); x.lineTo(R, B);
+  for (let px = R; px > L; px -= 30){ x.lineTo(px - 15, B + 18); x.lineTo(px - 30, B); } x.closePath(); x.fill();
+  const mono = (w, s) => `${w} ${s}px "JetBrains Mono", Consolas, monospace`, sans = (w, s) => `${w} ${s}px "Noto Sans SC", "Microsoft YaHei", sans-serif`;
+  x.fillStyle = '#151515'; x.textAlign = 'center'; x.font = mono(700, 38); x.fillText('HUMAN VERIFICATION RECEIPT', W / 2, 190);
+  x.font = sans(400, 28); x.fillStyle = '#777'; x.fillText('人类验证回执单', W / 2, 236);
+  const dash = y => { x.save(); x.strokeStyle = '#bbb'; x.lineWidth = 3; x.setLineDash([12, 10]); x.beginPath(); x.moveTo(L + 50, y); x.lineTo(R - 50, y); x.stroke(); x.restore(); };
+  dash(285);
+  const secs = Math.round(((S.t1 || Date.now()) - S.t0) / 1000);
+  const kv = (k, v, y) => { x.textAlign = 'left'; x.font = mono(400, 28); x.fillStyle = '#777'; x.fillText(k, L + 50, y); x.textAlign = 'right'; x.fillStyle = '#151515'; x.fillText(v, R - 50, y); };
+  kv('DATE', new Date().toLocaleString('zh-CN', {hour12:false}), 345); kv('ATTEMPTS MADE', String(S.clicks), 395); kv('TIME SPENT TRYING', secs + 's', 445); kv('SELF-REJECTIONS', String(S.rejections), 495); kv('WARNINGS', String(S.warns), 545);
+  dash(595);
+  const mx = Math.max(S.robot, S.longing, S.human, S.giving, 1);
+  [['ROBOT', S.robot], ['LONGING', S.longing], ['HUMAN', S.human], ['GIVING', S.giving]].forEach(([k, v], i) => {
+    const y = 655 + i * 52; x.textAlign = 'left'; x.font = mono(400, 28); x.fillStyle = '#777'; x.fillText(k, L + 50, y);
+    x.fillStyle = '#eee'; x.fillRect(L + 240, y - 22, 520, 22); x.fillStyle = '#151515'; x.fillRect(L + 240, y - 22, 520 * v / mx, 22);
+    x.textAlign = 'right'; x.fillText(String(v), R - 50, y);
+  });
+  kv('KEYS FOUND', Array.from({length: TOTAL_KEYS}, (_, i) => S.keys.has(i + 1) ? '●' : '○').join(' '), 870);
+  dash(920);
+  x.textAlign = 'left'; x.font = mono(700, 34); x.fillStyle = E.color; x.fillText(E.code, L + 50, 985);
+  x.font = `800 64px Inter, "Noto Sans SC", sans-serif`; x.fillStyle = '#151515';
+  const tl = wrapText(x, E.title, R - L - 100); tl.forEach((ln, i) => x.fillText(ln, L + 50, 1065 + i * 72));
+  let y = 1065 + (tl.length - 1) * 72 + 62;
+  x.font = sans(400, 28); x.fillStyle = '#777'; x.fillText(E.name, L + 50, y);
+  x.font = sans(400, 33); x.fillStyle = '#2a2a2a';
+  const lines = wrapText(x, E.body, R - L - 100); lines.forEach((ln, i) => x.fillText(ln, L + 50, y + 70 + i * 56));
+  y = y + 70 + lines.length * 56 + 40;
+  x.font = mono(700, 40); x.fillStyle = E.color; x.fillText(E.foot, L + 50, y);
+  let bx = L + 50; const by = B - 110; x.fillStyle = '#151515';
+  for (let i = 0; i < 60 && bx < R - 50; i++){ const w = [2, 4, 6][(i * 7 + S.clicks) % 3]; x.fillRect(bx, by, w, 60); bx += w + [3, 5, 4][(i + S.rejections) % 3]; }
+  x.textAlign = 'right'; x.font = mono(400, 22); x.fillStyle = '#999'; x.fillText('are you human?', R - 50, by + 58);
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+async function saveReceipt(n){
+  SFX.click(); const b = $('#saveBtn'); b.disabled = true; b.textContent = '生成中…';
+  const blob = await makeReceipt(n); b.disabled = false; b.textContent = '保存回执卡';
+  if (!blob){ toast('生成图片失败'); return; }
+  const url = URL.createObjectURL(blob), name = `human-verification-${ENDS[n].slug}.png`;
+  frame.insertAdjacentHTML('beforeend', `<div class="preview" id="pv"><img src="${url}" alt="人类验证回执卡"><p>手机上可以长按图片保存，电脑上可以右键另存为。</p><div class="btns"><button type="button" class="btn" id="dlBtn">下载 PNG</button><button type="button" class="btn ghost" id="pvClose">关闭</button></div></div>`);
+  $('#pvClose').onclick = () => { $('#pv').remove(); URL.revokeObjectURL(url); };
+  $('#dlBtn').onclick = async () => {
+    if (DL){
+      try { await DL.save({filename: name, data: blob}); toast('已保存'); }
+      catch (e){ toast(e && e.code === 'declined' ? '已取消保存' : '这里无法直接下载，请长按或右键保存图片'); }
+      return;
+    }
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    toast('如果没有开始下载，请长按或右键保存图片');
+  };
+}
+
+/* ---------- go ---------- */
+screenEntry();
+</script>
